@@ -15,10 +15,9 @@ service cloud.firestore {
       );
     }
 
-    // My post list: friends read it to fill their feed, or to clean it when unfriending
+    // My post list: private
     match /users/{userId}/OwnPosts/{postId} {
-      allow read: if request.auth != null && canSee(userId);
-      allow write: if request.auth != null && userId == request.auth.uid;
+      allow read, write: if request.auth != null && userId == request.auth.uid;
     }
 
     // Feeds: private. Others can only manage entries for their own posts
@@ -78,9 +77,9 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Friends collection
+    // Friend lists: read your own. Only the estaco-friends Worker can change them
     match /friends/{userId} {
-      allow read, write: if request.auth != null && userId == request.auth.uid;
+      allow get: if request.auth != null && userId == request.auth.uid;
     }
 
     // You can see a post if you wrote it, or if its AUTHOR lists you as a friend
@@ -146,11 +145,6 @@ service cloud.firestore {
     match /ContactRequests/{requestId} {
       allow create: if true;
       allow read, update, delete: if false;
-    }
-
-    // TEMPORARY, until friendships move to a Worker: the app writes other people's lists
-    match /friends/{userId} {
-      allow read, create, update: if request.auth != null;
     }
 
     // Signup page, before an account exists: look up one active referral link
