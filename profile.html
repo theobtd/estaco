@@ -750,6 +750,7 @@
     </style>
 
 <script src="safe.js"></script>
+<script src="friends.js"></script>
 </head>
 <body>
       <!-- Top Navigation Bar (optional, for consistency with home page) -->
@@ -1547,158 +1548,25 @@
           }
         }
 
-        /**
-         * Removes all posts from a user's feed sub-collection that were authored by a specific user.
-         * @param {string} userId - The user's UID.
-         * @param {string} authorId - The UID of the author whose posts should be removed.
-         */
-        async function removePostsFromUserFeed(userId, authorId) {
-            try {
-                // Get all posts from the author's OwnPosts
-                const ownPostsSnapshot = await db.collection(`users/${authorId}/OwnPosts`).get();
-                // One delete at a time: the database rules limit how much one batch can check
-                await Promise.all(ownPostsSnapshot.docs.map((doc) =>
-                    db.collection(`users/${userId}/feed`).doc(doc.id).delete()
-                ));
-                console.log(`Removed all posts from ${authorId} from ${userId}'s feed.`);
-            } catch (error) {
-                console.error('Error removing posts from feed:', error);
-            }
-        }
 
-        /**
-         * Adds a post to a user's feed sub-collection.
-         * @param {string} userId - The user's UID.
-         * @param {string} postId - The post's ID.
-         * @param {Date} timestamp - The post's timestamp.
-         */
-        async function addPostToUserFeed(userId, postId, timestamp) {
-            try {
-                const feedRef = db.collection(`users/${userId}/feed`).doc(postId);
-                await feedRef.set({
-                    postId: postId,
-                    postTimestamp: timestamp,
-                });
-            } catch (error) {
-                console.error('Error adding post to user feed:', error);
-            }
-        }
 
-        /**
-         * Populates the feeds of two users with the last 10 posts from each other's OwnPosts.
-         * @param {string} userIdA - The UID of the first user.
-         * @param {string} userIdB - The UID of the second user.
-         */
-        async function populateFeedsWithExistingPosts(userIdA, userIdB) {
-          try {
-            // Get the last 10 posts from userIdA's OwnPosts, sorted by timestamp (newest first)
-            const ownPostsSnapshotA = await db.collection(`users/${userIdA}/OwnPosts`)
-              .orderBy('postTimestamp', 'desc')
-              .limit(10)
-              .get();
-            const postsA = ownPostsSnapshotA.docs.map(doc => doc.data());
-        
-            // Add each post to userIdB's feed
-            for (const post of postsA) {
-              await addPostToUserFeed(userIdB, post.postId, post.postTimestamp);
-            }
-        
-            // Get the last 10 posts from userIdB's OwnPosts, sorted by timestamp (newest first)
-            const ownPostsSnapshotB = await db.collection(`users/${userIdB}/OwnPosts`)
-              .orderBy('postTimestamp', 'desc')
-              .limit(10)
-              .get();
-            const postsB = ownPostsSnapshotB.docs.map(doc => doc.data());
-        
-            // Add each post to userIdA's feed
-            for (const post of postsB) {
-              await addPostToUserFeed(userIdA, post.postId, post.postTimestamp);
-            }
-        
-            console.log('Feeds populated with the last 10 posts from OwnPosts.');
-          } catch (error) {
-            console.error('Error populating feeds:', error);
-          }
-        }
 
         // Accept friend request
-        function acceptFriendRequest(fromId, toId) {
-            // Show loader
+        async function acceptFriendRequest(fromId, toId) {
             document.getElementById('loader-modal').style.display = 'flex';
-        
-            // Check if the user already has 15 friends
-            db.collection('friends').doc(toId).get()
-                .then((doc) => {
-                    const friends = doc.data()?.friends || [];
-                    if (friends.length >= 30) {
-                        alert(translations[userLanguage]?.[ "You have reached the maximum number of friends (15)."] || "You have reached the maximum number of friends (15).");
-                        // Hide loader
-                        document.getElementById('loader-modal').style.display = 'none';
-                        return;
-                    }
-        
-                    // Proceed with accepting the friend request
-                    db.collection('users').doc(fromId).get()
-                        .then(fromUserDoc => {
-                            const fromName = fromUserDoc.data().name;
-                            db.collection('users').doc(toId).get()
-                                .then(toUserDoc => {
-                                    const toName = toUserDoc.data().name;
-                                    Promise.all([db.collection('friends').doc(toId).set({
-                                        friends: firebase.firestore.FieldValue.arrayUnion({ uid: fromId, name: fromName }),
-                                        friendsList: firebase.firestore.FieldValue.arrayUnion(fromId)
-                                    }, { merge: true }),
-                                    db.collection('friends').doc(fromId).set({
-                                        friends: firebase.firestore.FieldValue.arrayUnion({ uid: toId, name: toName }),
-                                        friendsList: firebase.firestore.FieldValue.arrayUnion(toId)
-                                    }, { merge: true })])
-                                    .then(() => db.collection('friendRequests').where('from', '==', fromId).where('to', '==', toId).get())
-                                        .then(snapshot => {
-                                            snapshot.forEach(doc => {
-                                                doc.ref.delete();
-                                            });
-                                            const pendingRequests = document.querySelectorAll('.pending-friend');
-                                            pendingRequests.forEach(requestDiv => {
-                                                if (requestDiv.textContent.includes(fromName)) {
-                                                    requestDiv.remove();
-                                                }
-                                            });
-                                            alert(translations[userLanguage]["Friend request accepted!"]);
-                                            loadCurrentFriends(toId);
-        
-                                            // Populate feeds with existing posts in both directions
-                                            populateFeedsWithExistingPosts(fromId, toId).catch(error => {
-                                              console.error('Error populating feeds (fromId to toId):', error);
-                                            });
-                                            populateFeedsWithExistingPosts(toId, fromId).catch(error => {
-                                              console.error('Error populating feeds (toId to fromId):', error);
-                                            });
-                                            // Hide loader
-                                            document.getElementById('loader-modal').style.display = 'none';
-                                        })
-                                        .catch(error => {
-                                            console.error('Error accepting friend request:', error);
-                                            // Hide loader
-                                            document.getElementById('loader-modal').style.display = 'none';
-                                        });
-                                })
-                                .catch(error => {
-                                    console.error('Error accepting friend request:', error);
-                                    // Hide loader
-                                    document.getElementById('loader-modal').style.display = 'none';
-                                });
-                        })
-                        .catch(error => {
-                            console.error('Error accepting friend request:', error);
-                            // Hide loader
-                            document.getElementById('loader-modal').style.display = 'none';
-                        });
-                })
-                .catch(error => {
-                    console.error('Error accepting friend request:', error);
-                    // Hide loader
-                    document.getElementById('loader-modal').style.display = 'none';
-                });
+            try {
+                await friendsAction('accept', { fromUid: fromId });
+                document.querySelector(`.pending-friend[data-from-id="${fromId}"]`)?.remove();
+                alert(translations[userLanguage]["Friend request accepted!"]);
+                loadCurrentFriends(toId);
+            } catch (error) {
+                console.error('Error accepting friend request:', error);
+                if (error.code === 'friend-limit') {
+                    alert(translations[userLanguage]?.["You have reached the maximum number of friends (15)."] || "You have reached the maximum number of friends (15).");
+                }
+            } finally {
+                document.getElementById('loader-modal').style.display = 'none';
+            }
         }
 
         function rejectFriendRequest(fromId, toId) {
@@ -1729,30 +1597,7 @@
             document.getElementById('loader-modal').style.display = 'flex';
         
             try {
-                // Fetch user and friend names for updates
-                const [userDoc, friendDoc] = await Promise.all([
-                    db.collection('users').doc(userId).get(),
-                    db.collection('users').doc(friendUid).get()
-                ]);
-                const userName = userDoc.data().name;
-                const friendName = friendDoc.data().name;
-        
-                // Remove posts from both users' feeds
-                await removePostsFromUserFeed(userId, friendUid);
-                await removePostsFromUserFeed(friendUid, userId);
-        
-                // Remove friend relationship
-                const userFriendsUpdate = db.collection('friends').doc(userId).update({
-                    friends: firebase.firestore.FieldValue.arrayRemove({ uid: friendUid, name: friendName }),
-                    friendsList: firebase.firestore.FieldValue.arrayRemove(friendUid)
-                });
-        
-                const friendFriendsUpdate = db.collection('friends').doc(friendUid).update({
-                    friends: firebase.firestore.FieldValue.arrayRemove({ uid: userId, name: userName }),
-                    friendsList: firebase.firestore.FieldValue.arrayRemove(userId)
-                });
-        
-                await Promise.all([userFriendsUpdate, friendFriendsUpdate]);
+                await friendsAction('remove', { friendUid });
         
                 // Reload the current user's friends list
                 loadCurrentFriends(userId);

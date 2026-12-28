@@ -952,6 +952,7 @@
 
   </style>
 <script src="safe.js"></script>
+<script src="friends.js"></script>
 </head>
 <body>
  <div id="top-nav-bar">
@@ -3277,34 +3278,7 @@
       document.getElementById('loader-modal').style.display = 'flex';
     
       try {
-        // Fetch user and friend names for updates
-        const [userDoc, friendDoc] = await Promise.all([
-          db.collection('users').doc(userId).get(),
-          db.collection('users').doc(friendUid).get()
-        ]);
-        const userName = userDoc.data().name;
-        const friendName = friendDoc.data().name;
-    
-        // Remove posts from both users' feeds
-        await removePostsFromUserFeed(userId, friendUid);
-        await removePostsFromUserFeed(friendUid, userId);
-    
-        // Remove friend relationship
-        await db.collection('friends').doc(userId).update({
-          friends: firebase.firestore.FieldValue.arrayRemove({ uid: friendUid, name: friendName }),
-          friendsList: firebase.firestore.FieldValue.arrayRemove(friendUid)
-        });
-    
-        await db.collection('friends').doc(friendUid).update({
-          friends: firebase.firestore.FieldValue.arrayRemove({ uid: userId, name: userName }),
-          friendsList: firebase.firestore.FieldValue.arrayRemove(userId)
-        });
-    
-        // Add the blocked user to the BlockedUsers subcollection
-        await addBlockedUser(userId, friendUid);
-    
-        // Add a record to the global BlockedUsers collection
-        await addGlobalBlockedUser(userId, friendUid);
+        await friendsAction('remove', { friendUid, block: true });
     
         // Force reload the feed
         forceReloadFeed();
@@ -3815,63 +3789,8 @@
       }
     }
 
-    /**
-     * Adds a record to the global BlockedUsers collection.
-     * @param {string} blockerId - The UID of the user who is blocking.
-     * @param {string} blockedId - The UID of the user being blocked.
-     */
-    async function addGlobalBlockedUser(blockerId, blockedId) {
-      try {
-        const blockedUserRef = db.collection('BlockedUsers').doc();
-        await blockedUserRef.set({
-          blockerId: blockerId,
-          blockedId: blockedId,
-          blockedAt: firebase.firestore.FieldValue.serverTimestamp(),
-        });
-        console.log(`Successfully added block record to global BlockedUsers collection: ${blockerId} blocked ${blockedId}.`);
-      } catch (error) {
-        console.error("Error adding global blocked user:", error);
-        throw error;
-      }
-    }
 
-    /**
-     * Adds a user to the BlockedUsers subcollection of the current user.
-     * @param {string} userId - The current user's UID.
-     * @param {string} blockedUserId - The UID of the user to block.
-     */
-    async function addBlockedUser(userId, blockedUserId) {
-      try {
-        const blockedUserRef = db.collection(`users/${userId}/BlockedUsers`).doc(blockedUserId);
-        await blockedUserRef.set({
-          blockedUserId: blockedUserId,
-          blockedAt: firebase.firestore.FieldValue.serverTimestamp(),
-        });
-        console.log(`Successfully added ${blockedUserId} to BlockedUsers for ${userId}.`);
-      } catch (error) {
-        console.error("Error adding blocked user:", error);
-        throw error;
-      }
-    }
 
-    /**
-     * Removes all posts from a user's feed sub-collection that were authored by a specific user.
-     * @param {string} userId - The user's UID.
-     * @param {string} authorId - The UID of the author whose posts should be removed.
-     */
-    async function removePostsFromUserFeed(userId, authorId) {
-        try {
-            // Get all posts from the author's OwnPosts
-            const ownPostsSnapshot = await db.collection(`users/${authorId}/OwnPosts`).get();
-            // One delete at a time: the database rules limit how much one batch can check
-            await Promise.all(ownPostsSnapshot.docs.map((doc) =>
-                db.collection(`users/${userId}/feed`).doc(doc.id).delete()
-            ));
-            console.log(`Removed all posts from ${authorId} from ${userId}'s feed.`);
-        } catch (error) {
-            console.error('Error removing posts from feed:', error);
-        }
-    }
 
     // Set default visibility button text
     document.getElementById('visibility-button').textContent = translations[userLanguage]["Visibility: all friends"];
@@ -3971,23 +3890,6 @@
       }
     }
 
-    /**
-     * Adds a post to a user's feed sub-collection.
-     * @param {string} userId - The user's UID.
-     * @param {string} postId - The post's ID.
-     * @param {Date} timestamp - The post's timestamp.
-     */
-    async function addPostToUserFeed(userId, postId, timestamp) {
-      try {
-        const feedRef = db.collection(`users/${userId}/feed`).doc(postId);
-        await feedRef.set({
-          postId: postId,
-          postTimestamp: timestamp,
-        });
-      } catch (error) {
-        console.error('Error adding post to user feed:', error);
-      }
-    }
 
     /**
      * Fetches the list of friend UIDs for a user.

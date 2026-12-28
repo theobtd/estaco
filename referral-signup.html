@@ -172,6 +172,7 @@
   <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-firestore-compat.js"></script>
+  <script src="friends.js"></script>
 
   <script>
     const firebaseConfig = {
@@ -188,6 +189,7 @@
 
     let referrerUid = null;
     let referrerName = "your friend";
+    let referralLinkId = null;
     
     async function initializeReferral() {
       const urlParams = new URLSearchParams(window.location.search);
@@ -205,6 +207,7 @@
           const linkData = linkQuery.docs[0].data();
           
           // Use the data stored directly on the link!
+          referralLinkId = refCode;
           referrerUid = linkData.referrerUid;
           referrerName = linkData.referrerName;
     
@@ -459,55 +462,7 @@
     // Initialize on load
     updatePageLanguage(userLanguage);
 
-    /**
-     * Adds a post to a user's feed sub-collection.
-     */
-    async function addPostToUserFeed(userId, postId, timestamp) {
-      try {
-        const feedRef = db.collection(`users/${userId}/feed`).doc(postId);
-        await feedRef.set({
-          postId: postId,
-          postTimestamp: timestamp,
-        });
-      } catch (error) {
-        console.error('Error adding post to user feed:', error);
-      }
-    }
     
-    /**
-     * Populates the feeds of two users with the last 10 posts from each other's OwnPosts.
-     */
-    async function populateFeedsWithExistingPosts(userIdA, userIdB) {
-      try {
-        // Get the last 10 posts from userIdA's OwnPosts (the Referrer)
-        const ownPostsSnapshotA = await db.collection(`users/${userIdA}/OwnPosts`)
-          .orderBy('postTimestamp', 'desc')
-          .limit(10)
-          .get();
-        const postsA = ownPostsSnapshotA.docs.map(doc => doc.data());
-    
-        // Add each post to userIdB's feed (the New User)
-        for (const post of postsA) {
-          await addPostToUserFeed(userIdB, post.postId, post.postTimestamp);
-        }
-    
-        // Get the last 10 posts from userIdB's OwnPosts (The New User - likely empty, but good for consistency)
-        const ownPostsSnapshotB = await db.collection(`users/${userIdB}/OwnPosts`)
-          .orderBy('postTimestamp', 'desc')
-          .limit(10)
-          .get();
-        const postsB = ownPostsSnapshotB.docs.map(doc => doc.data());
-    
-        // Add each post to userIdA's feed (The Referrer)
-        for (const post of postsB) {
-          await addPostToUserFeed(userIdA, post.postId, post.postTimestamp);
-        }
-    
-        console.log('Feeds populated with the last 10 posts from OwnPosts.');
-      } catch (error) {
-        console.error('Error populating feeds:', error);
-      }
-    }
 
     document.getElementById('signup-button').addEventListener('click', async () => {
       const name = document.getElementById('signup-name').value;
@@ -561,73 +516,25 @@
           // Update auth profile
           await user.updateProfile({ displayName: name });
       
-          // 4. Check referrer's current friend count
-          const referrerFriendsDoc = await db.collection('friends').doc(referrerUid).get();
-          const referrerFriendsCount = referrerFriendsDoc.exists ? (referrerFriendsDoc.data().friendsList?.length || 0) : 0;
-          const isReferrerFull = referrerFriendsCount >= 15;
-
-          // 5. Atomic Batch Write
+          // 4. Create the profile
           const batch = db.batch();
-          
           batch.set(db.collection('users').doc(newUid), { name, language, profilePictureURL: null });
           batch.set(db.collection('usernames').doc(newUid), { name });
-
-          if (isReferrerFull) {
-              // PATH A: Send Request
-              const requestRef = db.collection('friendRequests').doc();
-              batch.set(requestRef, {
-                  from: newUid,
-                  to: referrerUid,
-                  fromName: name,
-                  timestamp: firebase.firestore.FieldValue.serverTimestamp()
-              });
-              
-              const notificationRef = db.collection(`users/${referrerUid}/notifications`).doc();
-              batch.set(notificationRef, {
-                  type: "friend_request",
-                  requesterId: newUid,
-                  requesterName: name,
-                  timestamp: firebase.firestore.FieldValue.serverTimestamp(),
-                  message: `${name} sent you a friend request.` // Consider translating this server-side or on display
-              });
-
-              batch.update(db.collection('users').doc(referrerUid), { 
-                  NotificationsCounter: firebase.firestore.FieldValue.increment(1) 
-              });
-
-              // Initialize the new user's friends doc as empty
-              batch.set(db.collection('friends').doc(newUid), { friends: [], friendsList: [] });
-
-          } else {
-              // PATH B: Auto-connect
-              batch.set(db.collection('friends').doc(referrerUid), {
-                  friends: firebase.firestore.FieldValue.arrayUnion({ uid: newUid, name: name }),
-                  friendsList: firebase.firestore.FieldValue.arrayUnion(newUid)
-              }, { merge: true });
-          
-              batch.set(db.collection('friends').doc(newUid), {
-                  friends: firebase.firestore.FieldValue.arrayUnion({ uid: referrerUid, name: referrerName }),
-                  friendsList: firebase.firestore.FieldValue.arrayUnion(referrerUid)
-              }, { merge: true });
-          }
-      
           await batch.commit();
-          
-          if (!isReferrerFull) {
-              try {
-                await populateFeedsWithExistingPosts(referrerUid, newUid);
-              } catch (e) { console.error(e); }
-          }
+
+          // 5. Connect with the referrer (or send a request if their list is full)
+          let connected = null;
+          try {
+              ({ connected } = await friendsAction('referral', { linkId: referralLinkId }));
+          } catch (e) { console.error(e); }
       
           await user.sendEmailVerification();
           loader.style.display = 'none'; 
           
-          // Use translated alerts (add these keys to your translations object!)
-          if (isReferrerFull) {
-              alert(translations[userLanguage]["Account created! A friend request was sent to your referrer. Check your email to verify."]);
-          } else {
-              alert(translations[userLanguage]["Account created and friend added! Check your email to verify."]);
-          }
+          const message = connected === true ? "Account created and friend added! Check your email to verify."
+              : connected === false ? "Account created! A friend request was sent to your referrer. Check your email to verify."
+              : "Account created! Check your email to verify.";
+          alert(translations[userLanguage][message] || message);
 
           // MOVE REDIRECT HERE so it happens for both paths
           window.location.href = 'index.html';
