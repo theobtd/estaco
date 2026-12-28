@@ -980,20 +980,13 @@
         const storage = firebase.storage();
         const db = firebase.firestore();
 
-        // Cloudflare Worker URL
-        const WORKER_URL = 'https://proud-king-481e.tdgbertrand.workers.dev';
-        
-        // Delete the Firebase auth token from Cloudflare KV
-        async function deleteTokenFromWorker(uid) {
-          try {
-            const response = await fetch(`${WORKER_URL}/delete-token?uid=${uid}`, {
-              method: 'DELETE',
-            });
-            const data = await response.json();
-            return data.success;
-          } catch (error) {
-            console.error('Error deleting token:', error);
-            return false;
+        // index.html keeps spare copies of the login so it survives app restarts.
+        // They must be erased on logout, or the next page load signs you back in.
+        function clearAuthBackup() {
+          document.cookie = 'fbAuthBackup=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; SameSite=Lax';
+          localStorage.removeItem('fbAuthBackup');
+          if (window.median && window.median.storage && window.median.storage.cloud) {
+            try { median.storage.cloud.set({ key: 'fbAuthBackup', value: '' }); } catch (e) {}
           }
         }
 
@@ -2297,10 +2290,9 @@
           if (confirmLogout) {
             const user = auth.currentUser;
             if (user) {
-              // Delete the token from Cloudflare KV
-              await deleteTokenFromWorker(user.uid);
               // Sign out from Firebase
               await auth.signOut();
+              clearAuthBackup();
               alert(translations[userLanguage]["You have been logged out."]);
               window.location.href = 'index.html';
             }
