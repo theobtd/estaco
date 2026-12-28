@@ -2160,31 +2160,6 @@
       // Extract tagged user UIDs
       const taggedUserUids = extractTaggedUserUids(content);
     
-      // Check if tagged users are friends with each other
-      if (taggedUserUids.length >= 2) {
-        const allTaggedUsersAreFriends = await (async () => {
-          for (let i = 0; i < taggedUserUids.length; i++) {
-            for (let j = i + 1; j < taggedUserUids.length; j++) {
-              const uid1 = taggedUserUids[i];
-              const uid2 = taggedUserUids[j];
-              const friendsOfUid1 = await getFriendUidsForUser(uid1);
-              const friendsOfUid2 = await getFriendUidsForUser(uid2);
-              if (!friendsOfUid1.includes(uid2) || !friendsOfUid2.includes(uid1)) {
-                return false;
-              }
-            }
-          }
-          return true;
-        })();
-    
-        if (!allTaggedUsersAreFriends) {
-          alert("You cannot tag users who are not friends with each other.");
-          document.getElementById('upload-overlay').style.display = 'none';
-          postButton.disabled = false;
-          return;
-        }
-      }
-    
       // Prepare the request data
       const user = auth.currentUser;
       if (!user) {
@@ -2202,8 +2177,6 @@
         // In your postButton click handler:
         const formData = new FormData();
         formData.append('content', content);
-        formData.append('authorId', user.uid);
-        formData.append('authorName', authorName);
         formData.append('visibility', isVisibilityAll ? 'all' : 'limited');
         formData.append('selectedFriendUids', JSON.stringify(Array.from(selectedFriendUids)));
         formData.append('taggedUserUids', JSON.stringify(taggedUserUids));
@@ -2230,6 +2203,10 @@
         
         if (!response.ok) {
           const errorData = await response.json();
+          console.warn('estaco-post failed:', response.status, errorData.error);
+          if (errorData.error === 'tagged-not-friends') {
+            alert("You cannot tag users who are not friends with each other.");
+          }
           throw new Error(errorData.error || 'Failed to create post');
         }
         
@@ -2964,6 +2941,7 @@
         });
     
         if (!response.ok) {
+          console.warn('estaco-comment failed:', response.status, await response.text());
           throw new Error('Worker failed to process comment');
         }
     
@@ -3048,14 +3026,6 @@
             // Show if the commenter is a friend
             else if (friendIds.includes(comment.authorId)) {
               shouldShow = true;
-            }
-            // For comments with tagged users, check mutual friendship
-            else if (taggedUserUids.length > 0) {
-              shouldShow = await isMutualFriendForComment(
-                user.uid,
-                comment.authorId,
-                taggedUserUids
-              );
             }
     
             // If the comment should be shown, add its HTML to the array
@@ -3333,11 +3303,6 @@
       return uids;
     }
 
-    async function getMutualFriendUids(userUid1, userUid2) {
-      const friends1 = await getFriendUidsForUser(userUid1);
-      const friends2 = await getFriendUidsForUser(userUid2);
-      return friends1.filter(uid => friends2.includes(uid));
-    }
 
     document.querySelectorAll('.orientation-button').forEach(button => {
       button.addEventListener('click', () => {
@@ -3384,13 +3349,13 @@
         const authorId = postData.authorId;
     
         // Delete media from Storage if it exists
-        if (postData.photoURL) {
-          const photoRef = storage.refFromURL(postData.photoURL);
-          await photoRef.delete();
-        }
-        if (postData.videoURL) {
-          const videoRef = storage.refFromURL(postData.videoURL);
-          await videoRef.delete();
+        for (const url of [postData.photoURL, postData.videoURL, postData.thumbnailURL]) {
+          if (!url) continue;
+          try {
+            await storage.refFromURL(url).delete();
+          } catch (error) {
+            console.warn('Could not delete media file:', error.code || error);
+          }
         }
 
         const user = auth.currentUser;
@@ -4014,38 +3979,7 @@
       }
     }
 
-    /**
-     * Gets mutual friend UIDs for a comment with tagged users.
-     * @param {string} commenterUid - The UID of the commenter.
-     * @param {string[]} taggedUserUids - Array of tagged user UIDs.
-     * @returns {Promise<string[]>} - Array of mutual friend UIDs.
-     */
-    async function getMutualFriendUidsForComment(commenterUid, taggedUserUids) {
-      if (taggedUserUids.length === 0) return [];
     
-      let mutualFriendUids = await getMutualFriendUids(commenterUid, taggedUserUids[0]);
-    
-      for (let i = 1; i < taggedUserUids.length; i++) {
-        const mutuals = await getMutualFriendUids(commenterUid, taggedUserUids[i]);
-        mutualFriendUids = mutualFriendUids.filter(uid => mutuals.includes(uid));
-      }
-    
-      return mutualFriendUids;
-    }
-    
-    /**
-     * Checks if the current user is a mutual friend of the commenter and all tagged users.
-     * @param {string} currentUserUid - The UID of the current user.
-     * @param {string} commenterUid - The UID of the commenter.
-     * @param {string[]} taggedUserUids - Array of tagged user UIDs.
-     * @returns {Promise<boolean>} - True if the current user is a mutual friend.
-     */
-    async function isMutualFriendForComment(currentUserUid, commenterUid, taggedUserUids) {
-      if (taggedUserUids.length === 0) return true;
-    
-      const mutualFriendUids = await getMutualFriendUidsForComment(commenterUid, taggedUserUids);
-      return mutualFriendUids.includes(currentUserUid);
-    }
     
     /**
      * Updates the CommentsVisible flag for a comment with tagged users.

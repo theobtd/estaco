@@ -25,6 +25,8 @@ class Refused extends Error {
   constructor(status, code) { super(code); this.status = status; this.code = code; }
 }
 
+const log = (event, details = {}) => console.log(JSON.stringify({ worker: 'estaco-friends', event, ...details }));
+
 const reply = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
@@ -36,12 +38,16 @@ export default {
       const user = await signedInUser(request, env);
       const body = await request.json().catch(() => ({}));
       const db = await database(env);
+      log('request', { uid: user.localId, action: body.action });
       if (body.action === 'accept') return reply(await accept(db, user.localId, uid(body.fromUid, user)));
       if (body.action === 'remove') return reply(await remove(db, user.localId, uid(body.friendUid, user), body.block === true));
       if (body.action === 'referral') return reply(await referral(db, user, body.linkId));
       throw new Refused(400, 'unknown-action');
     } catch (error) {
-      if (error instanceof Refused) return reply({ error: error.code }, error.status);
+      if (error instanceof Refused) {
+        log('refused', { reason: error.code });
+        return reply({ error: error.code }, error.status);
+      }
       console.error('estaco-friends:', error);
       return reply({ error: 'server-error' }, 500);
     }

@@ -88,6 +88,12 @@ service cloud.firestore {
         get(/databases/$(database)/documents/friends/$(authorId)).data.friendsList.hasAny([request.auth.uid]);
     }
 
+    // Posts for selected friends carry the list of who may read them
+    function canReadPost(post) {
+      return canSee(post.authorId) &&
+        (post.authorId == request.auth.uid || !('visibleTo' in post) || request.auth.uid in post.visibleTo);
+    }
+
     // A friend may only add, change or remove their own reaction
     function onlyMyReaction() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']) &&
@@ -99,11 +105,12 @@ service cloud.firestore {
     match /posts/{postId} {
       // A deleted post reads as "not found" instead of "permission denied"
       allow get: if request.auth != null && resource == null;
-      allow read: if request.auth != null && canSee(resource.data.authorId);
+      // One at a time only: a search could return posts meant for selected friends
+      allow get: if request.auth != null && canReadPost(resource.data);
       allow create: if request.auth != null && request.resource.data.authorId == request.auth.uid;
       allow update: if request.auth != null && (
         (resource.data.authorId == request.auth.uid && request.resource.data.authorId == request.auth.uid) ||
-        (canSee(resource.data.authorId) && onlyMyReaction())
+        (canReadPost(resource.data) && onlyMyReaction())
       );
       allow delete: if request.auth != null && resource.data.authorId == request.auth.uid;
     }
@@ -118,10 +125,10 @@ service cloud.firestore {
     // Comments: same audience as the post. Nobody can edit or delete them from the app
     match /posts/{postId}/comments/{commentId} {
       allow read: if request.auth != null &&
-        canSee(get(/databases/$(database)/documents/posts/$(postId)).data.authorId);
+        canReadPost(get(/databases/$(database)/documents/posts/$(postId)).data);
       allow create: if request.auth != null &&
         request.resource.data.authorId == request.auth.uid &&
-        canSee(get(/databases/$(database)/documents/posts/$(postId)).data.authorId);
+        canReadPost(get(/databases/$(database)/documents/posts/$(postId)).data);
     }
 
     // ReportedUsers: the app can file a report, never read or erase one
