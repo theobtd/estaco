@@ -1012,8 +1012,9 @@
             notification.postContent = notification.postCaption;
           } else if (notification.postId) {
             // Fallback: Fetch post content from Firestore
-            const postDoc = await db.collection('posts').doc(notification.postId).get();
-            notification.postContent = postDoc.exists ? postDoc.data().content : "[Post deleted]";
+            // A post we can no longer read must not break the whole list
+            const postDoc = await db.collection('posts').doc(notification.postId).get().catch(() => null);
+            notification.postContent = postDoc && postDoc.exists ? postDoc.data().content : "[Post deleted]";
           } else {
             notification.postContent = "[Post deleted]";
           }
