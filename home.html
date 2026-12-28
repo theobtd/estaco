@@ -2369,14 +2369,18 @@
            };
         });
 
-        // Fetch the actual post documents in a single query
-        // Note: 'in' queries support a maximum of 10 items, which is safe since postLimit is 3.
-        const postsSnapshot = await db.collection('posts')
-            .where(firebase.firestore.FieldPath.documentId(), 'in', postIds)
-            .get();
+        // Fetch each post on its own: one that we are no longer allowed to read
+        // (e.g. after an unfriend or block) is skipped without breaking the others
+        const postDocs = await Promise.all(postIds.map((postId) =>
+            db.collection('posts').doc(postId).get().catch((error) => {
+                if (error.code === 'permission-denied') return null;
+                throw error;
+            })
+        ));
 
         const postsData = [];
-        postsSnapshot.forEach((doc) => {
+        postDocs.forEach((doc) => {
+            if (!doc || !doc.exists) return;
             const post = doc.data();
             post.id = doc.id;
             
@@ -2388,6 +2392,12 @@
             }
             postsData.push(post);
         });
+
+        // Nothing readable in this batch: move on to the next one
+        if (postsData.length === 0) {
+          isLoading = false;
+          return loadPosts();
+        }
 
         // Sort postsData to match the chronological feed order
         postsData.sort((a, b) => b.postTimestamp - a.postTimestamp);

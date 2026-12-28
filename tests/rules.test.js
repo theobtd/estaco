@@ -139,6 +139,51 @@ describe('app: everyday actions', () => {
   });
 });
 
+describe('posts and comments', () => {
+  test('a friend reads the post and its comments', async () => {
+    await assertSucceeds(getDoc(doc(bob, 'posts/p1')));
+    await assertSucceeds(getDocs(collection(bob, 'posts/p1/comments')));
+  });
+
+  test('a deleted post reads as not found, not as an error', () =>
+    assertSucceeds(getDoc(doc(bob, 'posts/gone'))));
+
+  test('a friend can change and remove their own reaction', async () => {
+    await assertSucceeds(updateDoc(doc(bob, 'posts/p1'), { reactions: { bob: { type: 'love' } } }));
+    await assertSucceeds(updateDoc(doc(bob, 'posts/p1'), { reactions: {} }));
+  });
+
+  test('the author updates reactions and comment count', () =>
+    assertSucceeds(updateDoc(doc(alice, 'posts/p1'), { commentCount: 1, userReactions: { alice: 'like' } })));
+
+  test('a stranger cannot read, list, react or comment', async () => {
+    await assertFails(getDoc(doc(mallory, 'posts/p1')));
+    await assertFails(getDocs(collection(mallory, 'posts')));
+    await assertFails(getDocs(collection(mallory, 'posts/p1/comments')));
+    await assertFails(updateDoc(doc(mallory, 'posts/p1'), { reactions: { mallory: { type: 'like' } } }));
+    await assertFails(addDoc(collection(mallory, 'posts/p1/comments'), { authorId: 'mallory' }));
+  });
+
+  test('listing yourself as someone\'s friend does not open their posts', async () => {
+    await assertSucceeds(setDoc(doc(mallory, 'friends/mallory'), { friendsList: ['alice'] }));
+    await assertFails(getDoc(doc(mallory, 'posts/p1')));
+  });
+
+  test('a friend cannot edit the post, or touch other people\'s reactions', async () => {
+    await assertFails(updateDoc(doc(bob, 'posts/p1'), { content: 'hacked' }));
+    await assertFails(updateDoc(doc(bob, 'posts/p1'), { authorId: 'bob' }));
+    await assertFails(updateDoc(doc(bob, 'posts/p1'), { reactions: { alice: { type: 'like' } } }));
+  });
+
+  test('nobody can post or comment in someone else\'s name, or rewrite comments', async () => {
+    await assertFails(setDoc(doc(mallory, 'posts/p9'), { authorId: 'alice' }));
+    await assertFails(addDoc(collection(bob, 'posts/p1/comments'), { authorId: 'alice' }));
+    const ref = await addDoc(collection(bob, 'posts/p1/comments'), { authorId: 'bob', text: 'a' });
+    await assertFails(updateDoc(doc(mallory, ref.path), { text: 'b' }));
+    await assertFails(deleteDoc(doc(mallory, ref.path)));
+  });
+});
+
 describe('blocked: deleting other people\'s data', () => {
   for (const target of [
     'posts/p1', 'users/alice', 'friends/alice', 'users/alice/OwnPosts/p1',
