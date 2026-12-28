@@ -1556,16 +1556,10 @@
             try {
                 // Get all posts from the author's OwnPosts
                 const ownPostsSnapshot = await db.collection(`users/${authorId}/OwnPosts`).get();
-                const batch = db.batch();
-        
-                // For each post, delete it from the user's feed
-                ownPostsSnapshot.docs.forEach((doc) => {
-                    const postId = doc.id;
-                    const feedRef = db.collection(`users/${userId}/feed`).doc(postId);
-                    batch.delete(feedRef);
-                });
-        
-                await batch.commit();
+                // One delete at a time: the database rules limit how much one batch can check
+                await Promise.all(ownPostsSnapshot.docs.map((doc) =>
+                    db.collection(`users/${userId}/feed`).doc(doc.id).delete()
+                ));
                 console.log(`Removed all posts from ${authorId} from ${userId}'s feed.`);
             } catch (error) {
                 console.error('Error removing posts from feed:', error);
@@ -1650,15 +1644,15 @@
                             db.collection('users').doc(toId).get()
                                 .then(toUserDoc => {
                                     const toName = toUserDoc.data().name;
-                                    db.collection('friends').doc(toId).set({
+                                    Promise.all([db.collection('friends').doc(toId).set({
                                         friends: firebase.firestore.FieldValue.arrayUnion({ uid: fromId, name: fromName }),
                                         friendsList: firebase.firestore.FieldValue.arrayUnion(fromId)
-                                    }, { merge: true });
+                                    }, { merge: true }),
                                     db.collection('friends').doc(fromId).set({
                                         friends: firebase.firestore.FieldValue.arrayUnion({ uid: toId, name: toName }),
                                         friendsList: firebase.firestore.FieldValue.arrayUnion(toId)
-                                    }, { merge: true });
-                                    db.collection('friendRequests').where('from', '==', fromId).where('to', '==', toId).get()
+                                    }, { merge: true })])
+                                    .then(() => db.collection('friendRequests').where('from', '==', fromId).where('to', '==', toId).get())
                                         .then(snapshot => {
                                             snapshot.forEach(doc => {
                                                 doc.ref.delete();

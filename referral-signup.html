@@ -569,7 +569,7 @@
           // 5. Atomic Batch Write
           const batch = db.batch();
           
-          batch.set(db.collection('users').doc(newUid), { name, language, email, profilePictureURL: null });
+          batch.set(db.collection('users').doc(newUid), { name, language, profilePictureURL: null });
           batch.set(db.collection('usernames').doc(newUid), { name });
 
           if (isReferrerFull) {
