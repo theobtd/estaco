@@ -1129,7 +1129,6 @@
     auth.onAuthStateChanged(async (user) => {
       if (user) { 
         document.getElementById('loading-overlay').style.display = 'none';
-        logUserFriendsWithPosts(user.uid);
 
         // Log the page load activity once
         await logFeedLoadActivity(user.uid);
@@ -1626,7 +1625,6 @@
       if (!user) {
         window.location.href = 'index.html';
       } else {
-        logUserFriendsWithPosts(user.uid); // Call the new function
         loadPosts();
     
         // Load user data from Firestore to get the user's language
@@ -3238,65 +3236,6 @@
       });
 
     });
-
-    // Function to log the current user's friends and their posts to the console
-    async function logUserFriendsWithPosts(userId) {
-        let friendIds = [];
-        try {
-            // Log the current user and their posts
-            const userPostsSnapshot = await db.collection('posts')
-                .where('authorId', '==', userId)
-                .orderBy('timestamp', 'desc')
-                .get();
-    
-            const userPosts = userPostsSnapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            }));
-    
-            console.log(`- User: ${auth.currentUser.displayName || "Current User"}`);
-            if (userPosts.length > 0) {
-                console.log("  Posts:");
-                userPosts.forEach(post => {
-                    console.log(`  - Post ID: ${post.id}, Content: "${post.content}"`);
-                });
-            } else {
-                console.log("  No posts found.");
-            }
-    
-            // Log the user's friends and their posts
-            const friendsDoc = await db.collection('friends').doc(userId).get();
-            if (friendsDoc.exists) {
-                friendIds = friendsDoc.data()?.friends.map(friend => friend.uid) || [];
-                for (const friend of friendIds) {
-                    const postsSnapshot = await db.collection('posts')
-                        .where('authorId', '==', friend)
-                        .orderBy('timestamp', 'desc')
-                        .get();
-    
-                    const posts = postsSnapshot.docs.map(doc => ({
-                        id: doc.id,
-                        ...doc.data()
-                    }));
-    
-                    console.log(`- Friend: ${friend}`);
-                    if (posts.length > 0) {
-                        console.log("  Posts:");
-                        posts.forEach(post => {
-                            console.log(`  - Post ID: ${post.id}, Content: "${post.content}"`);
-                        });
-                    } else {
-                        console.log("  No posts found.");
-                    }
-                }
-            } else {
-                console.log("No friends document found for this user.");
-            }
-        } catch (error) {
-            console.error("Error fetching user/friends or posts:", error);
-        }
-        return friendIds; // Return the list of friend IDs
-    }
 
     // Throttle function to limit how often the scroll event fires
     function throttle(func, limit) {
