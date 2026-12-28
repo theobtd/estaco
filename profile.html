@@ -749,6 +749,7 @@
         
     </style>
 
+<script src="safe.js"></script>
 </head>
 <body>
       <!-- Top Navigation Bar (optional, for consistency with home page) -->
@@ -979,20 +980,13 @@
         const storage = firebase.storage();
         const db = firebase.firestore();
 
-        // Cloudflare Worker URL
-        const WORKER_URL = 'https://proud-king-481e.tdgbertrand.workers.dev';
-        
-        // Delete the Firebase auth token from Cloudflare KV
-        async function deleteTokenFromWorker(uid) {
-          try {
-            const response = await fetch(`${WORKER_URL}/delete-token?uid=${uid}`, {
-              method: 'DELETE',
-            });
-            const data = await response.json();
-            return data.success;
-          } catch (error) {
-            console.error('Error deleting token:', error);
-            return false;
+        // index.html keeps spare copies of the login so it survives app restarts.
+        // They must be erased on logout, or the next page load signs you back in.
+        function clearAuthBackup() {
+          document.cookie = 'fbAuthBackup=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; SameSite=Lax';
+          localStorage.removeItem('fbAuthBackup');
+          if (window.median && window.median.storage && window.median.storage.cloud) {
+            try { median.storage.cloud.set({ key: 'fbAuthBackup', value: '' }); } catch (e) {}
           }
         }
 
@@ -1793,7 +1787,7 @@
             try {
                 const userDoc = await db.collection('users').doc(authorId).get();
                 if (userDoc.exists && userDoc.data().profilePictureURL) {
-                    return `<img src="${userDoc.data().profilePictureURL}" alt="${authorName}" style="width: 40px; height: 40px; border-radius: 15%; margin-right: 10px; object-fit: cover;">`;
+                    return `<img src="${escapeHtml(userDoc.data().profilePictureURL)}" alt="${escapeHtml(authorName)}" style="width: 40px; height: 40px; border-radius: 15%; margin-right: 10px; object-fit: cover;">`;
                 }
             } catch (error) {
                 console.error("Error fetching author picture:", error);
@@ -1805,7 +1799,7 @@
             const colorIndex = (authorName || "?").charCodeAt(0) % pastelColors.length;
             const backgroundColor = pastelColors[colorIndex];
             
-            return `<div style="width: 40px; height: 40px; border-radius: 15%; background-color: ${backgroundColor}; color: #333; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 18px; margin-right: 10px; flex-shrink: 0;">${initial}</div>`;
+            return `<div style="width: 40px; height: 40px; border-radius: 15%; background-color: ${backgroundColor}; color: #333; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 18px; margin-right: 10px; flex-shrink: 0;">${escapeHtml(initial)}</div>`;
         }
         
         /**
@@ -1965,6 +1959,7 @@
             
             async function renderOwnPostCard(post) {
               const feedEl = document.getElementById('user-own-posts-feed');
+              if (!/^[\w-]+$/.test(post.id)) return; // used inside onclick below
               if (document.querySelector(`.post[data-post-id="${post.id}"]`)) return;
             
               const profilePictureHTML = await getCommentAuthorPicture(post.authorId, post.authorName);
@@ -1980,15 +1975,15 @@
             
               // --- 2. Fetch Reaction Counts for 3 Types ---
               // Defaulting to 0 if the reactions map or specific reaction doesn't exist yet
-              let likeCount = (post.reactions && post.reactions.like) || 0;
-              let heartCount = (post.reactions && post.reactions.heart) || 0;
-              let laughCount = (post.reactions && post.reactions.laugh) || 0;
+              let likeCount = Number(post.reactions?.like) || 0;
+              let heartCount = Number(post.reactions?.heart) || 0;
+              let laughCount = Number(post.reactions?.laugh) || 0;
             
               let mediaHTML = '';
               if (post.photoURL) {
-                  mediaHTML = `<div class="media-container media-${post.mediaOrientation || 'horizontal'}"><img src="${post.photoURL}" class="post-media"></div>`;
+                  mediaHTML = `<div class="media-container media-${escapeHtml(post.mediaOrientation || 'horizontal')}"><img src="${escapeHtml(post.photoURL)}" class="post-media"></div>`;
               } else if (post.videoURL) {
-                  mediaHTML = `<div class="media-container media-${post.mediaOrientation || 'horizontal'}"><video controls class="post-media" playsinline webkit-playsinline preload="none" poster="${post.thumbnailURL || ''}"><source src="${post.videoURL}" type="video/mp4"></video></div>`;
+                  mediaHTML = `<div class="media-container media-${escapeHtml(post.mediaOrientation || 'horizontal')}"><video controls class="post-media" playsinline webkit-playsinline preload="none" poster="${escapeHtml(post.thumbnailURL)}"><source src="${escapeHtml(post.videoURL)}" type="video/mp4"></video></div>`;
               }
             
               const postHTML = `
@@ -1996,11 +1991,11 @@
                   <div class="post-header" style="display: flex; justify-content: space-between; align-items: center;">
                     <div style="display: flex; align-items: center;">
                       ${profilePictureHTML}
-                      <h4 style="margin: 0;">${post.authorName}</h4>
+                      <h4 style="margin: 0;">${escapeHtml(post.authorName)}</h4>
                     </div>
                     <span style="font-size: 12px; color: #666;">${formatTimestamp(post.timestamp)}</span>
                   </div>
-                  <p>${post.content}</p>
+                  <p>${sanitizeHtml(post.content)}</p>
                   ${mediaHTML}
                   
                   <!-- Post Actions -->
@@ -2089,7 +2084,7 @@
               font-weight: bold;
               font-size: 40px;
             ">
-              ${firstLetter}
+              ${escapeHtml(firstLetter)}
             </div>
           `;
         }
@@ -2295,10 +2290,9 @@
           if (confirmLogout) {
             const user = auth.currentUser;
             if (user) {
-              // Delete the token from Cloudflare KV
-              await deleteTokenFromWorker(user.uid);
               // Sign out from Firebase
               await auth.signOut();
+              clearAuthBackup();
               alert(translations[userLanguage]["You have been logged out."]);
               window.location.href = 'index.html';
             }
@@ -2348,12 +2342,12 @@
                     const commentHTML = `
                         <div class="comment-item">
                             <div class="comment-author">
-                                ${comment.authorName} 
+                                ${escapeHtml(comment.authorName)} 
                                 <span style="font-weight: normal; color: var(--estaco-text-light); font-size: 11px;">
                                     ${formatTimestamp(comment.timestamp)}
                                 </span>
                             </div>
-                            <p class="comment-text">${comment.text}</p>
+                            <p class="comment-text">${comment.text ? escapeHtml(comment.text) : sanitizeHtml(comment.content)}</p>
                         </div>
                     `;
                     listEl.insertAdjacentHTML('beforeend', commentHTML);

@@ -634,6 +634,7 @@
       margin-left: 5px;
     }
   </style>
+<script src="safe.js"></script>
 </head>
 <body>
   <div id="top-nav-bar">
@@ -1022,12 +1023,12 @@
         const newNotificationsHTML = notifications.map(notification => {
           if (notification.type === 'reaction') {
             return `
-              <div class="notification" data-post-id="${notification.postId}" data-notification-type="${notification.type}">
+              <div class="notification" data-post-id="${escapeHtml(notification.postId)}" data-notification-type="${escapeHtml(notification.type)}">
                 <div class="notification-header">
                   <div class="notification-author-picture" style="background-color: ${getColorFromName(notification.reactorName)};">
-                    ${notification.reactorName.charAt(0).toUpperCase()}
+                    ${escapeHtml(notification.reactorName.charAt(0).toUpperCase())}
                   </div>
-                  <strong>${notification.reactorName}</strong>
+                  <strong>${escapeHtml(notification.reactorName)}</strong>
                   <span style="margin-left: 5px;">
                     ${notification.reaction === 'like' ? translations[userLanguage]["Liked"] :
                       notification.reaction === 'love' ? translations[userLanguage]["Loved"] :
@@ -1036,7 +1037,7 @@
                   </span>
                 </div>
                 <div class="notification-content">
-                  <p>${notification.postContent}</p>
+                  <p>${sanitizeHtml(notification.postContent)}</p>
                 </div>
                 <div class="notification-post">
                   ${formatTimestamp(notification.timestamp)}
@@ -1045,18 +1046,18 @@
             `;
           } else if (notification.type === 'comment') {
             return `
-              <div class="notification" data-post-id="${notification.postId}" data-notification-type="${notification.type}">
+              <div class="notification" data-post-id="${escapeHtml(notification.postId)}" data-notification-type="${escapeHtml(notification.type)}">
                 <div class="notification-header">
                   <div class="notification-author-picture" style="background-color: ${getColorFromName(notification.reactorName)};">
-                    ${notification.reactorName.charAt(0).toUpperCase()}
+                    ${escapeHtml(notification.reactorName.charAt(0).toUpperCase())}
                   </div>
-                  <strong>${notification.reactorName}</strong>
+                  <strong>${escapeHtml(notification.reactorName)}</strong>
                   <span style="margin-left: 5px;">${translations[userLanguage]["commented on your post"]}</span>
                 </div>
                 <div class="notification-content">
-                  <p>${notification.postContent}</p>
+                  <p>${sanitizeHtml(notification.postContent)}</p>
                   <div style="margin-top: 5px; font-style: italic; color: var(--estaco-text-light);">
-                    "${notification.commentContent}"
+                    "${sanitizeHtml(notification.commentContent)}"
                   </div>
                 </div>
                 <div class="notification-post">
@@ -1066,16 +1067,16 @@
             `;
           } else if (notification.type === 'tag') {
             return `
-              <div class="notification" data-post-id="${notification.postId}" data-notification-type="${notification.type}">
+              <div class="notification" data-post-id="${escapeHtml(notification.postId)}" data-notification-type="${escapeHtml(notification.type)}">
                 <div class="notification-header">
                   <div class="notification-author-picture" style="background-color: ${getColorFromName(notification.reactorName)};">
-                    ${notification.reactorName.charAt(0).toUpperCase()}
+                    ${escapeHtml(notification.reactorName.charAt(0).toUpperCase())}
                   </div>
-                  <strong>${notification.reactorName}</strong>
+                  <strong>${escapeHtml(notification.reactorName)}</strong>
                   <span style="margin-left: 5px;">${translations[userLanguage]["tagged you in a post"]}</span>
                 </div>
                 <div class="notification-content">
-                  <p>${notification.postContent}</p>
+                  <p>${sanitizeHtml(notification.postContent)}</p>
                 </div>
                 <div class="notification-post">
                   ${formatTimestamp(notification.timestamp)}
@@ -1084,16 +1085,16 @@
             `;
           } else if (notification.type === 'comment_tag') {
             return `
-              <div class="notification" data-post-id="${notification.postId}" data-notification-type="${notification.type}">
+              <div class="notification" data-post-id="${escapeHtml(notification.postId)}" data-notification-type="${escapeHtml(notification.type)}">
                 <div class="notification-header">
                   <div class="notification-author-picture" style="background-color: ${getColorFromName(notification.reactorName)};">
-                    ${notification.reactorName.charAt(0).toUpperCase()}
+                    ${escapeHtml(notification.reactorName.charAt(0).toUpperCase())}
                   </div>
-                  <strong>${notification.reactorName}</strong>
+                  <strong>${escapeHtml(notification.reactorName)}</strong>
                   <span style="margin-left: 5px;">${translations[userLanguage]["tagged you in a comment"]}</span>
                 </div>
                 <div class="notification-content">
-                  <p>${notification.postContent}</p>
+                  <p>${sanitizeHtml(notification.postContent)}</p>
                 </div>
                 <div class="notification-post">
                   ${formatTimestamp(notification.timestamp)}
@@ -1102,12 +1103,12 @@
             `;
           } else if (notification.type === 'friend_request') {
             return `
-              <div class="notification" data-post-id="${notification.postId || ''}" data-notification-type="${notification.type}">
+              <div class="notification" data-post-id="${escapeHtml(notification.postId)}" data-notification-type="${escapeHtml(notification.type)}">
                 <div class="notification-header">
                   <div class="notification-author-picture" style="background-color: ${getColorFromName(notification.reactorName)};">
-                    ${notification.reactorName.charAt(0).toUpperCase()}
+                    ${escapeHtml(notification.reactorName.charAt(0).toUpperCase())}
                   </div>
-                  <strong>${notification.reactorName}</strong>
+                  <strong>${escapeHtml(notification.reactorName)}</strong>
                   <span style="margin-left: 5px;">${translations[userLanguage]["sent you a friend request"]}</span>
                 </div>
                 <div class="notification-content">
@@ -1190,7 +1191,7 @@
     // Helper function to extract tagged user UIDs from content
     function extractTaggedUserUids(content) {
       const tempDiv = document.createElement('div');
-      tempDiv.innerHTML = content;
+      tempDiv.innerHTML = sanitizeHtml(content);
       const tags = tempDiv.querySelectorAll('.tag-validated');
       const uids = [];
       tags.forEach(tag => {
@@ -1207,7 +1208,7 @@
           const userData = userDoc.data();
           const profilePictureURL = userData.profilePictureURL;
           if (profilePictureURL) {
-            return `<img src="${profilePictureURL}" alt="Profile Picture" class="detail-post-author-picture">`;
+            return `<img src="${escapeHtml(profilePictureURL)}" alt="Profile Picture" class="detail-post-author-picture">`;
           } else {
             // Use initials fallback
             const firstLetter = authorName.charAt(0).toUpperCase();
@@ -1228,7 +1229,7 @@
                 font-size: 20px;
                 margin-right: 10px;
               ">
-                ${firstLetter}
+                ${escapeHtml(firstLetter)}
               </div>
             `;
           }
@@ -1252,7 +1253,7 @@
               font-size: 20px;
               margin-right: 10px;
             ">
-              ${firstLetter}
+              ${escapeHtml(firstLetter)}
             </div>
           `;
         }
@@ -1276,7 +1277,7 @@
             font-size: 20px;
             margin-right: 10px;
           ">
-            ${firstLetter}
+            ${escapeHtml(firstLetter)}
           </div>
         `;
       });
@@ -1336,16 +1337,16 @@
         if (post.photoURL) {
           const orientation = post.mediaOrientation || 'horizontal';
           mediaHTML = `
-            <div class="media-container media-${orientation}">
-              <img src="${post.photoURL}" class="post-media">
+            <div class="media-container media-${escapeHtml(orientation)}">
+              <img src="${escapeHtml(post.photoURL)}" class="post-media">
             </div>
           `;
         } else if (post.videoURL) {
           const orientation = post.mediaOrientation || 'horizontal';
           mediaHTML = `
-            <div class="media-container media-${orientation}">
-              <video controls class="post-media" playsinline webkit-playsinline preload="none" poster="${post.thumbnailURL || ''}">
-                <source src="${post.videoURL}" type="video/mp4">
+            <div class="media-container media-${escapeHtml(orientation)}">
+              <video controls class="post-media" playsinline webkit-playsinline preload="none" poster="${escapeHtml(post.thumbnailURL)}">
+                <source src="${escapeHtml(post.videoURL)}" type="video/mp4">
               </video>
             </div>
           `;
@@ -1353,27 +1354,27 @@
     
         // Post HTML
         const postHTML = `
-          <div class="detail-post" data-post-id="${postId}" data-author-id="${post.authorId}">
+          <div class="detail-post" data-post-id="${escapeHtml(postId)}" data-author-id="${escapeHtml(post.authorId)}">
             <div class="detail-post-header" style="display: flex; justify-content: space-between; align-items: center;">
               <div style="display: flex; align-items: center;">
                 ${profilePictureHTML}
-                <h4 class="detail-post-author-name">${post.authorName}</h4>
+                <h4 class="detail-post-author-name">${escapeHtml(post.authorName)}</h4>
               </div>
               <span class="detail-post-timestamp">${formatTimestamp(post.timestamp)}</span>
             </div>
-            <p>${post.content}</p>
-            <button class="translate-button" data-post-id="${postId}" data-i18n="Translate">Translate</button>
+            <p>${sanitizeHtml(post.content)}</p>
+            <button class="translate-button" data-post-id="${escapeHtml(postId)}" data-i18n="Translate">Translate</button>
             ${mediaHTML}
             <div class="post-actions">
               <div class="reactions">
-                <button class="reaction-button ${likeClass}" data-post-id="${postId}" data-reaction="like">👍${likeCountHTML}</button>
-                <button class="reaction-button ${loveClass}" data-post-id="${postId}" data-reaction="love">❤️${loveCountHTML}</button>
-                <button class="reaction-button ${laughClass}" data-post-id="${postId}" data-reaction="laugh">😂${laughCountHTML}</button>
+                <button class="reaction-button ${likeClass}" data-post-id="${escapeHtml(postId)}" data-reaction="like">👍${likeCountHTML}</button>
+                <button class="reaction-button ${loveClass}" data-post-id="${escapeHtml(postId)}" data-reaction="love">❤️${loveCountHTML}</button>
+                <button class="reaction-button ${laughClass}" data-post-id="${escapeHtml(postId)}" data-reaction="laugh">😂${laughCountHTML}</button>
               </div>
             </div>
             <div class="comments-section">
               <!-- Tag preview (now outside the flex container) -->
-              <div class="tag-preview" id="tag-preview-${postId}"></div>
+              <div class="tag-preview" id="tag-preview-${escapeHtml(postId)}"></div>
             
               <!-- Comment form (flex container for input + button) -->
               <div class="comment-form">
@@ -1381,11 +1382,11 @@
                   class="comment-input"
                   contenteditable="true"
                   data-placeholder="Write a comment..."
-                  data-post-id="${postId}"
+                  data-post-id="${escapeHtml(postId)}"
                 ></div>
-                <button class="comment-button" data-post-id="${postId}">Post</button>
+                <button class="comment-button" data-post-id="${escapeHtml(postId)}">Post</button>
               </div>
-              <div class="comments-list" id="comments-${postId}"></div>
+              <div class="comments-list" id="comments-${escapeHtml(postId)}"></div>
             </div>
           </div>
         `;
@@ -1464,7 +1465,7 @@
                       reactionItem.className = 'reaction-item';
                       reactionItem.innerHTML = `
                         <span class="reaction-icon">${data.icon}</span>
-                        <span class="reaction-username">${user.username}</span>
+                        <span class="reaction-username">${escapeHtml(user.username)}</span>
                       `;
                       reactionList.appendChild(reactionItem);
                     });
@@ -1977,16 +1978,16 @@
           if (shouldShow) {
             const profilePictureHTML = await getAuthorPicture(comment.authorId, comment.authorName);
             const commentHTML = `
-              <div class="comment" data-comment-id="${doc.id}">
+              <div class="comment" data-comment-id="${escapeHtml(doc.id)}">
                 <div class="comment-author-picture">
                   ${profilePictureHTML}
                 </div>
                 <div class="comment-content">
-                  <div class="comment-author-name">${comment.authorName}</div>
-                  <div class="comment-text">${comment.content}</div>
+                  <div class="comment-author-name">${escapeHtml(comment.authorName)}</div>
+                  <div class="comment-text">${sanitizeHtml(comment.content ?? escapeHtml(comment.text))}</div>
                   <div class="comment-actions">
-                    <button class="respond-button" data-author-name="${comment.authorName}" data-i18n="Respond">Respond</button>
-                    <button class="translate-comment-button" data-comment-id="${doc.id}" data-post-id="${postId}" data-i18n="Translate">Translate</button>
+                    <button class="respond-button" data-author-name="${escapeHtml(comment.authorName)}" data-i18n="Respond">Respond</button>
+                    <button class="translate-comment-button" data-comment-id="${escapeHtml(doc.id)}" data-post-id="${escapeHtml(postId)}" data-i18n="Translate">Translate</button>
                   </div>
                 </div>
               </div>

@@ -951,6 +951,7 @@
     }
 
   </style>
+<script src="safe.js"></script>
 </head>
 <body>
  <div id="top-nav-bar">
@@ -1128,7 +1129,6 @@
     auth.onAuthStateChanged(async (user) => {
       if (user) { 
         document.getElementById('loading-overlay').style.display = 'none';
-        logUserFriendsWithPosts(user.uid);
 
         // Log the page load activity once
         await logFeedLoadActivity(user.uid);
@@ -1535,23 +1535,23 @@
       const profilePictureHTML = await getCommentAuthorPicture(post.authorId, post.authorName);
     
       // Process post content for @username tags
-      let processedContent = post.content;
+      let processedContent = sanitizeHtml(post.content);
     
       // Construct the post HTML
       let mediaHTML = '';
       if (post.photoURL) {
           const orientation = post.mediaOrientation || 'horizontal';
           mediaHTML = `
-              <div class="media-container media-${orientation}">
-                  <img src="${post.photoURL}" class="post-media">
+              <div class="media-container media-${escapeHtml(orientation)}">
+                  <img src="${escapeHtml(post.photoURL)}" class="post-media">
               </div>
           `;
       } else if (post.videoURL) {
           const orientation = post.mediaOrientation || 'horizontal';
           mediaHTML = `
-              <div class="media-container media-${orientation}">
-                  <video controls class="post-media" playsinline webkit-playsinline preload="none" poster="${post.thumbnailURL || ''}">
-                      <source src="${post.videoURL}" type="video/mp4">
+              <div class="media-container media-${escapeHtml(orientation)}">
+                  <video controls class="post-media" playsinline webkit-playsinline preload="none" poster="${escapeHtml(post.thumbnailURL)}">
+                      <source src="${escapeHtml(post.videoURL)}" type="video/mp4">
                   </video>
               </div>
           `;
@@ -1578,12 +1578,12 @@
     
       // No "See comments" button for new posts (since there are no comments yet)
       const postHTML = `
-        <div class="post" data-post-id="${post.id}" data-author-id="${post.authorId}">
+        <div class="post" data-post-id="${escapeHtml(post.id)}" data-author-id="${escapeHtml(post.authorId)}">
           <div class="post-header" style="display: flex; justify-content: space-between; align-items: center;">
             <div style="display: flex; align-items: center;">
               ${profilePictureHTML}
-              <h4 style="margin: 0;">${post.authorName}</h4>
-              <button class="post-options-button" data-post-id="${post.id}">...</button>
+              <h4 style="margin: 0;">${escapeHtml(post.authorName)}</h4>
+              <button class="post-options-button" data-post-id="${escapeHtml(post.id)}">...</button>
             </div>
             <div style="display: flex; align-items: center;">
               <span style="font-size: 12px; color: #666; margin-right: 10px;">${formatTimestamp(post.timestamp)}</span>
@@ -1591,13 +1591,13 @@
           </div>
           
           <p>${processedContent}</p>
-          <button class="translate-button" data-post-id="${post.id}" data-i18n="Translate">Translate</button>
+          <button class="translate-button" data-post-id="${escapeHtml(post.id)}" data-i18n="Translate">Translate</button>
           ${mediaHTML}
           <div class="post-actions">
             <div class="reactions">
-              <button class="reaction-button ${likeClass}" data-post-id="${post.id}" data-reaction="like">👍${likeCountHTML}</button>
-              <button class="reaction-button ${loveClass}" data-post-id="${post.id}" data-reaction="love">❤️${loveCountHTML}</button>
-              <button class="reaction-button ${laughClass}" data-post-id="${post.id}" data-reaction="laugh">😂${laughCountHTML}</button>
+              <button class="reaction-button ${likeClass}" data-post-id="${escapeHtml(post.id)}" data-reaction="like">👍${likeCountHTML}</button>
+              <button class="reaction-button ${loveClass}" data-post-id="${escapeHtml(post.id)}" data-reaction="love">❤️${loveCountHTML}</button>
+              <button class="reaction-button ${laughClass}" data-post-id="${escapeHtml(post.id)}" data-reaction="laugh">😂${laughCountHTML}</button>
             </div>
           </div>
           <div class="comments-section">
@@ -1606,9 +1606,9 @@
                 class="comment-input"
                 contenteditable="true"
                 data-placeholder="Write a comment..."
-                data-post-id="${post.id}"
+                data-post-id="${escapeHtml(post.id)}"
               ></div>
-              <button class="comment-button" data-post-id="${post.id}">Post</button>
+              <button class="comment-button" data-post-id="${escapeHtml(post.id)}">Post</button>
             </div>
           </div>
         </div>
@@ -1625,7 +1625,6 @@
       if (!user) {
         window.location.href = 'index.html';
       } else {
-        logUserFriendsWithPosts(user.uid); // Call the new function
         loadPosts();
     
         // Load user data from Firestore to get the user's language
@@ -2425,7 +2424,7 @@
         const profilePictureHTML = await getCommentAuthorPicture(post.authorId, post.authorName);
     
         // Process post content for @username tags
-        let processedContent = post.content;
+        let processedContent = sanitizeHtml(post.content);
         
         // Get the current user's reaction for this post
         const userReaction = post.reactions && post.reactions[auth.currentUser.uid];
@@ -2449,16 +2448,16 @@
         if (post.photoURL) {
             const orientation = post.mediaOrientation || 'horizontal';
             mediaHTML = `
-                <div class="media-container media-${orientation}">
-                    <img src="${post.photoURL}" class="post-media">
+                <div class="media-container media-${escapeHtml(orientation)}">
+                    <img src="${escapeHtml(post.photoURL)}" class="post-media">
                 </div>
             `;
         } else if (post.videoURL) {
             const orientation = post.mediaOrientation || 'horizontal';
             mediaHTML = `
-                <div class="media-container media-${orientation}">
-                    <video controls class="post-media" playsinline webkit-playsinline preload="none" poster="${post.thumbnailURL || ''}">
-                        <source src="${post.videoURL}" type="video/mp4">
+                <div class="media-container media-${escapeHtml(orientation)}">
+                    <video controls class="post-media" playsinline webkit-playsinline preload="none" poster="${escapeHtml(post.thumbnailURL)}">
+                        <source src="${escapeHtml(post.videoURL)}" type="video/mp4">
                     </video>
                 </div>
             `;
@@ -2469,11 +2468,11 @@
         // Button and counter are now ALWAYS visible. Defaults to 0.
         const seeCommentsButtonHTML = `
           <div style="display: flex; align-items: center;">
-            <button class="see-comments-button" data-post-id="${post.id}">
+            <button class="see-comments-button" data-post-id="${escapeHtml(post.id)}">
               💬
             </button>
-            <span class="comment-count-badge" id="comment-count-${post.id}">
-              ${post.CommentsCounter || 0}
+            <span class="comment-count-badge" id="comment-count-${escapeHtml(post.id)}">
+              ${Number(post.CommentsCounter) || 0}
             </span>
           </div>
         `;
@@ -2481,12 +2480,12 @@
         console.log(`[Frontend - Post ${post.id}] Generated Button HTML:`, seeCommentsButtonHTML);
     
         let postHTML = `
-        <div class="post" data-post-id="${post.id}" data-author-id="${post.authorId}">
+        <div class="post" data-post-id="${escapeHtml(post.id)}" data-author-id="${escapeHtml(post.authorId)}">
           <div class="post-header" style="display: flex; justify-content: space-between; align-items: center;">
             <div style="display: flex; align-items: center;">
               ${profilePictureHTML}
-              <h4 style="margin: 0;">${post.authorName}</h4>
-              <button class="post-options-button" data-post-id="${post.id}">...</button>
+              <h4 style="margin: 0;">${escapeHtml(post.authorName)}</h4>
+              <button class="post-options-button" data-post-id="${escapeHtml(post.id)}">...</button>
             </div>
             <div style="display: flex; align-items: center;">
               <span style="font-size: 12px; color: #666; margin-right: 10px;">${formatTimestamp(post.timestamp)}</span>
@@ -2494,34 +2493,34 @@
           </div>
           
           <p>${processedContent}</p>
-          <button class="translate-button" data-post-id="${post.id}" data-i18n="Translate">Translate</button>
+          <button class="translate-button" data-post-id="${escapeHtml(post.id)}" data-i18n="Translate">Translate</button>
           ${mediaHTML}
           <div class="post-actions">
             ${seeCommentsButtonHTML}
             <div class="reactions">
-              <button class="reaction-button ${likeClass}" data-post-id="${post.id}" data-reaction="like">👍${likeCountHTML}</button>
-              <button class="reaction-button ${loveClass}" data-post-id="${post.id}" data-reaction="love">❤️${loveCountHTML}</button>
-              <button class="reaction-button ${laughClass}" data-post-id="${post.id}" data-reaction="laugh">😂${laughCountHTML}</button>
+              <button class="reaction-button ${likeClass}" data-post-id="${escapeHtml(post.id)}" data-reaction="like">👍${likeCountHTML}</button>
+              <button class="reaction-button ${loveClass}" data-post-id="${escapeHtml(post.id)}" data-reaction="love">❤️${loveCountHTML}</button>
+              <button class="reaction-button ${laughClass}" data-post-id="${escapeHtml(post.id)}" data-reaction="laugh">😂${laughCountHTML}</button>
             </div>
           </div>
           <div class="comments-section">
-            <div class="comments-wrapper" id="comments-wrapper-${post.id}">
+            <div class="comments-wrapper" id="comments-wrapper-${escapeHtml(post.id)}">
               
-              <div class="tag-preview" id="tag-preview-${post.id}" style="display: none;"></div>
+              <div class="tag-preview" id="tag-preview-${escapeHtml(post.id)}" style="display: none;"></div>
           
               <div class="comment-form">
                 <div
                   class="comment-input"
                   contenteditable="true"
                   data-placeholder="Write a comment..."
-                  data-post-id="${post.id}"
+                  data-post-id="${escapeHtml(post.id)}"
                 ></div>
-                <button class="comment-button" data-post-id="${post.id}">Post</button>
+                <button class="comment-button" data-post-id="${escapeHtml(post.id)}">Post</button>
               </div>
-              <div class="comments-loading" id="comments-loading-${post.id}">
+              <div class="comments-loading" id="comments-loading-${escapeHtml(post.id)}">
                 <div class="spinner"></div>
               </div>
-              <div class="comments-list" id="comments-${post.id}" data-loaded="false"></div>
+              <div class="comments-list" id="comments-${escapeHtml(post.id)}" data-loaded="false"></div>
           
             </div>
           </div>
@@ -2559,7 +2558,7 @@
           font-size: 20px;
           margin-right: 10px;
         ">
-          ${firstLetter}
+          ${escapeHtml(firstLetter)}
         </div>
       `;
     }
@@ -2622,7 +2621,7 @@
                     reactionItem.className = 'reaction-item';
                     reactionItem.innerHTML = `
                       <span class="reaction-icon">${data.icon}</span>
-                      <span class="reaction-username">${user.username}</span>
+                      <span class="reaction-username">${escapeHtml(user.username)}</span>
                     `;
                     reactionList.appendChild(reactionItem);
                   });
@@ -3052,15 +3051,15 @@
             if (shouldShow) {
               const profilePictureHTML = await getCommentAuthorPicture(comment.authorId, comment.authorName);
               const commentHTML = `
-                <div class="comment" data-comment-id="${doc.id}">
+                <div class="comment" data-comment-id="${escapeHtml(doc.id)}">
                   <div class="comment-author-picture">
                     ${profilePictureHTML}
                   </div>
                   <div class="comment-content">
-                    <div class="comment-author-name">${comment.authorName}</div>
-                    <div class="comment-text">${comment.content}</div>
-                    <button class="respond-button" data-author-name="${comment.authorName}" data-i18n="Respond">Respond</button>
-                    <button class="translate-comment-button" data-comment-id="${doc.id}" data-post-id="${postId}" data-i18n="Translate">Translate</button>
+                    <div class="comment-author-name">${escapeHtml(comment.authorName)}</div>
+                    <div class="comment-text">${sanitizeHtml(comment.content ?? escapeHtml(comment.text))}</div>
+                    <button class="respond-button" data-author-name="${escapeHtml(comment.authorName)}" data-i18n="Respond">Respond</button>
+                    <button class="translate-comment-button" data-comment-id="${escapeHtml(doc.id)}" data-post-id="${escapeHtml(postId)}" data-i18n="Translate">Translate</button>
                   </div>
                 </div>
               `;
@@ -3089,7 +3088,7 @@
           const userData = userDoc.data();
           const profilePictureURL = userData.profilePictureURL;
           if (profilePictureURL) {
-            return `<img src="${profilePictureURL}" alt="Profile Picture" class="comment-author-picture">`;
+            return `<img src="${escapeHtml(profilePictureURL)}" alt="Profile Picture" class="comment-author-picture">`;
           } else {
             // Use displayName for the initials fallback
             return getInitialsFallback(authorName || "Unknown User");
@@ -3238,65 +3237,6 @@
 
     });
 
-    // Function to log the current user's friends and their posts to the console
-    async function logUserFriendsWithPosts(userId) {
-        let friendIds = [];
-        try {
-            // Log the current user and their posts
-            const userPostsSnapshot = await db.collection('posts')
-                .where('authorId', '==', userId)
-                .orderBy('timestamp', 'desc')
-                .get();
-    
-            const userPosts = userPostsSnapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            }));
-    
-            console.log(`- User: ${auth.currentUser.displayName || "Current User"}`);
-            if (userPosts.length > 0) {
-                console.log("  Posts:");
-                userPosts.forEach(post => {
-                    console.log(`  - Post ID: ${post.id}, Content: "${post.content}"`);
-                });
-            } else {
-                console.log("  No posts found.");
-            }
-    
-            // Log the user's friends and their posts
-            const friendsDoc = await db.collection('friends').doc(userId).get();
-            if (friendsDoc.exists) {
-                friendIds = friendsDoc.data()?.friends.map(friend => friend.uid) || [];
-                for (const friend of friendIds) {
-                    const postsSnapshot = await db.collection('posts')
-                        .where('authorId', '==', friend)
-                        .orderBy('timestamp', 'desc')
-                        .get();
-    
-                    const posts = postsSnapshot.docs.map(doc => ({
-                        id: doc.id,
-                        ...doc.data()
-                    }));
-    
-                    console.log(`- Friend: ${friend}`);
-                    if (posts.length > 0) {
-                        console.log("  Posts:");
-                        posts.forEach(post => {
-                            console.log(`  - Post ID: ${post.id}, Content: "${post.content}"`);
-                        });
-                    } else {
-                        console.log("  No posts found.");
-                    }
-                }
-            } else {
-                console.log("No friends document found for this user.");
-            }
-        } catch (error) {
-            console.error("Error fetching user/friends or posts:", error);
-        }
-        return friendIds; // Return the list of friend IDs
-    }
-
     // Throttle function to limit how often the scroll event fires
     function throttle(func, limit) {
         let lastFunc;
@@ -3399,7 +3339,7 @@
 
     function extractTaggedUserUids(content) {
       const tempDiv = document.createElement('div');
-      tempDiv.innerHTML = content;
+      tempDiv.innerHTML = sanitizeHtml(content);
       const tags = tempDiv.querySelectorAll('.tag-validated');
       const uids = [];
       tags.forEach(tag => {
@@ -3526,14 +3466,14 @@
         // Dynamically build the menu based on authorship
         if (currentUser && currentUser.uid === authorId) {
           dropdown.innerHTML = `
-            <button data-action="delete" data-post-id="${postId}" data-i18n="Delete" style="color: var(--estaco-error);">
+            <button data-action="delete" data-post-id="${escapeHtml(postId)}" data-i18n="Delete" style="color: var(--estaco-error);">
               ${translations[userLanguage]["Delete"] || "Delete"}
             </button>
           `;
         } else {
           dropdown.innerHTML = `
-            <button data-action="report" data-post-id="${postId}" data-author-id="${authorId}">Report</button>
-            <button data-action="block" data-post-id="${postId}" data-author-id="${authorId}">Block</button>
+            <button data-action="report" data-post-id="${escapeHtml(postId)}" data-author-id="${escapeHtml(authorId)}">Report</button>
+            <button data-action="block" data-post-id="${escapeHtml(postId)}" data-author-id="${escapeHtml(authorId)}">Block</button>
           `;
         }
         
@@ -3629,8 +3569,8 @@
               const li = document.createElement('li');
               const isActive = selectedFriendUids.has(friend.uid) ? 'active' : '';
               li.innerHTML = `
-                ${friend.name}
-                <button class="friend-toggle ${isActive}" data-uid="${friend.uid}"></button>
+                ${escapeHtml(friend.name)}
+                <button class="friend-toggle ${isActive}" data-uid="${escapeHtml(friend.uid)}"></button>
               `;
               friendsList.appendChild(li);
             });
