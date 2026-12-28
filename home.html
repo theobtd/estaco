@@ -3863,16 +3863,10 @@
         try {
             // Get all posts from the author's OwnPosts
             const ownPostsSnapshot = await db.collection(`users/${authorId}/OwnPosts`).get();
-            const batch = db.batch();
-    
-            // For each post, delete it from the user's feed
-            ownPostsSnapshot.docs.forEach((doc) => {
-                const postId = doc.id;
-                const feedRef = db.collection(`users/${userId}/feed`).doc(postId);
-                batch.delete(feedRef);
-            });
-    
-            await batch.commit();
+            // One delete at a time: the database rules limit how much one batch can check
+            await Promise.all(ownPostsSnapshot.docs.map((doc) =>
+                db.collection(`users/${userId}/feed`).doc(doc.id).delete()
+            ));
             console.log(`Removed all posts from ${authorId} from ${userId}'s feed.`);
         } catch (error) {
             console.error('Error removing posts from feed:', error);
