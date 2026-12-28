@@ -1,0 +1,141 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Combined Users collection: Handles privacy, counter increments, and auth
+    match /users/{userId} {
+      allow read: if request.auth != null && (
+        userId == request.auth.uid ||
+        get(/databases/$(database)/documents/friends/$(request.auth.uid)).data.friendsList.hasAny([userId])
+      ) || (!request.auth && request.query.target == 'name');
+
+      allow create: if !request.auth;
+      
+      // Allow self-update OR allow anyone to increment the counter
+      allow update: if request.auth != null && (
+        userId == request.auth.uid ||
+        request.resource.data.NotificationsCounter != resource.data.NotificationsCounter
+      );
+
+      allow delete: if request.auth != null && userId == request.auth.uid;
+    }
+
+    // OwnPosts subcollection
+    match /users/{userId}/OwnPosts/{postId} {
+      allow read, write: if request.auth != null && userId == request.auth.uid;
+    }
+
+    // Feed subcollection: Allow visibility toggles by the Worker
+    match /users/{userId}/feed/{postId} {
+      allow read: if request.auth != null && userId == request.auth.uid;
+      allow create: if request.auth != null;
+      
+      // Allow update if it's the owner OR the flip to 'true' for visibility
+      allow update: if request.auth != null && (
+          userId == request.auth.uid || 
+          request.resource.data.CommentsVisible == true
+      );
+    }
+
+    // Notifications subcollection
+    match /users/{userId}/notifications/{notificationId} {
+      allow read: if request.auth != null && userId == request.auth.uid;
+      allow create: if request.auth != null;
+      allow update, delete: if request.auth != null && userId == request.auth.uid;
+    }
+
+    // Usernames collection
+    match /usernames/{usernameId} {
+      allow read: if true;
+      allow create: if request.auth != null && usernameId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Friends collection
+    match /friends/{userId} {
+      allow read, write: if request.auth != null && userId == request.auth.uid;
+    }
+
+    // Posts collection
+    match /posts/{postId} {
+      allow read: if request.auth != null && (
+          // Use resource.data instead of a get() call for the current document
+          resource.data.authorId == request.auth.uid ||
+          get(/databases/$(database)/documents/friends/$(request.auth.uid)).data.friendsList.hasAny([resource.data.authorId])
+        );
+        
+      // Handle writes properly using request.resource for creates, and resource for updates/deletes
+      allow write: if request.auth != null && (
+          (request.method == 'create' && request.resource.data.authorId == request.auth.uid) ||
+          (request.method != 'create' && resource.data.authorId == request.auth.uid)
+      );
+    }
+
+    // Friend requests
+    match /friendRequests/{requestId} {
+      allow read: if request.auth != null && (
+          request.resource.data.from == request.auth.uid ||
+          request.resource.data.to == request.auth.uid
+        );
+      allow write: if request.auth != null;
+    }
+
+    // Comments subcollection
+    match /posts/{postId}/comments/{commentId} {
+      allow read: if request.auth != null && (
+          get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid ||
+          get(/databases/$(database)/documents/friends/$(request.auth.uid)).data.friendsList.hasAny([get(/databases/$(database)/documents/posts/$(postId)).data.authorId])
+        );
+      allow write: if request.auth != null;
+    }
+
+    // ReportedUsers: the app can file a report, never read or erase one
+    match /ReportedUsers/{userId} {
+      allow create, update: if request.auth != null
+        && request.resource.data.reportedBy == request.auth.uid;
+    }
+
+    // Account deletion requests: only for yourself, read only from the console
+    match /RequestedAccountDeletion/{userId} {
+      allow create, update: if request.auth != null && userId == request.auth.uid;
+    }
+
+    // Global record of blocks: write-only for the app
+    match /BlockedUsers/{blockId} {
+      allow create: if request.auth != null
+        && request.resource.data.blockerId == request.auth.uid;
+    }
+
+    // ContactRequests
+    match /ContactRequests/{requestId} {
+      allow create: if true;
+      allow read, update, delete: if false;
+    }
+
+    // The only deletes of another user's data that the app needs
+    match /users/{userId}/feed/{postId} {
+      allow delete: if request.auth != null;
+    }
+    match /users/{userId}/notifications/{notificationId} {
+      allow delete: if request.auth != null && resource.data.reactorId == request.auth.uid;
+    }
+
+    // You can delete anything in your own subcollections
+    match /users/{userId}/{subcollection}/{docId} {
+      allow delete: if request.auth != null && userId == request.auth.uid;
+    }
+
+    // TEMPORARY catch-all, being removed step by step. Allow rules are OR'ed:
+    // whatever this allows, the stricter rules above cannot forbid.
+    // It no longer allows delete, and the collections listed here are excluded.
+    match /{topLevel}/{document=**} {
+      allow read, create, update: if request.auth != null && !(topLevel in [
+        'usernames', 'ContactRequests', 'RequestedAccountDeletion', 'ReportedUsers', 'BlockedUsers'
+      ]);
+    }
+    // Allow anyone to check if a referral link is valid
+    match /{path=**}/ReferralLinks/{linkId} {
+      allow read: if true; 
+    }
+  }
+}
