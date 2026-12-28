@@ -56,19 +56,30 @@ service cloud.firestore {
       allow read, write: if request.auth != null && userId == request.auth.uid;
     }
 
+    // You can see a post if you wrote it, or if its AUTHOR lists you as a friend
+    function canSee(authorId) {
+      return authorId == request.auth.uid ||
+        get(/databases/$(database)/documents/friends/$(authorId)).data.friendsList.hasAny([request.auth.uid]);
+    }
+
+    // A friend may only add, change or remove their own reaction
+    function onlyMyReaction() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']) &&
+        request.resource.data.reactions.diff(resource.data.get('reactions', {}))
+          .affectedKeys().hasOnly([request.auth.uid]);
+    }
+
     // Posts collection
     match /posts/{postId} {
-      allow read: if request.auth != null && (
-          // Use resource.data instead of a get() call for the current document
-          resource.data.authorId == request.auth.uid ||
-          get(/databases/$(database)/documents/friends/$(request.auth.uid)).data.friendsList.hasAny([resource.data.authorId])
-        );
-        
-      // Handle writes properly using request.resource for creates, and resource for updates/deletes
-      allow write: if request.auth != null && (
-          (request.method == 'create' && request.resource.data.authorId == request.auth.uid) ||
-          (request.method != 'create' && resource.data.authorId == request.auth.uid)
+      // A deleted post reads as "not found" instead of "permission denied"
+      allow get: if request.auth != null && resource == null;
+      allow read: if request.auth != null && canSee(resource.data.authorId);
+      allow create: if request.auth != null && request.resource.data.authorId == request.auth.uid;
+      allow update: if request.auth != null && (
+        (resource.data.authorId == request.auth.uid && request.resource.data.authorId == request.auth.uid) ||
+        (canSee(resource.data.authorId) && onlyMyReaction())
       );
+      allow delete: if request.auth != null && resource.data.authorId == request.auth.uid;
     }
 
     // Friend requests
@@ -80,13 +91,13 @@ service cloud.firestore {
       allow write: if request.auth != null;
     }
 
-    // Comments subcollection
+    // Comments: same audience as the post. Nobody can edit or delete them from the app
     match /posts/{postId}/comments/{commentId} {
-      allow read: if request.auth != null && (
-          get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid ||
-          get(/databases/$(database)/documents/friends/$(request.auth.uid)).data.friendsList.hasAny([get(/databases/$(database)/documents/posts/$(postId)).data.authorId])
-        );
-      allow write: if request.auth != null;
+      allow read: if request.auth != null &&
+        canSee(get(/databases/$(database)/documents/posts/$(postId)).data.authorId);
+      allow create: if request.auth != null &&
+        request.resource.data.authorId == request.auth.uid &&
+        canSee(get(/databases/$(database)/documents/posts/$(postId)).data.authorId);
     }
 
     // ReportedUsers: the app can file a report, never read or erase one
@@ -130,7 +141,7 @@ service cloud.firestore {
     // It no longer allows delete, and the collections listed here are excluded.
     match /{topLevel}/{document=**} {
       allow read, create, update: if request.auth != null && !(topLevel in [
-        'usernames', 'ContactRequests', 'RequestedAccountDeletion', 'ReportedUsers', 'BlockedUsers'
+        'posts', 'usernames', 'ContactRequests', 'RequestedAccountDeletion', 'ReportedUsers', 'BlockedUsers'
       ]);
     }
     // Allow anyone to check if a referral link is valid
