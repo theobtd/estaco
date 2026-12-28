@@ -1,0 +1,33 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function isImage() {
+      return request.resource.contentType.matches('image/.*') && request.resource.contentType != 'image/svg+xml';
+    }
+
+    // Profile pictures: only you can set yours
+    match /profilePictures/{userId} {
+      allow get: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == userId &&
+        isImage() && request.resource.size < 10 * 1024 * 1024;
+      allow delete: if signedIn() && request.auth.uid == userId;
+    }
+
+    // Post media, one folder per author. Files are never overwritten
+    match /{folder}/{userId}/{fileName} {
+      allow get: if signedIn();
+      allow create: if signedIn() && request.auth.uid == userId && resource == null &&
+        folder in ['images', 'videos', 'thumbnails'] &&
+        request.resource.size <= 100 * 1024 * 1024 &&
+        (isImage() || (folder == 'videos' && request.resource.contentType.matches('video/.*')));
+      allow delete: if signedIn() && request.auth.uid == userId;
+    }
+
+    // Media from before the per-author folders. The owner is not recorded, so
+    // deleting stays open to signed-in users; nothing can be added or replaced
+    match /{folder}/{fileName} {
+      allow get, delete: if signedIn() && folder in ['images', 'videos', 'thumbnails'];
+    }
+  }
+}

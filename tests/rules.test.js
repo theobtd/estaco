@@ -226,6 +226,23 @@ describe('posts and comments', () => {
   });
 });
 
+describe('posts for selected friends', () => {
+  test('only the people chosen can read the post and join the conversation', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'friends/alice'), { friendsList: ['bob', 'mallory'] });
+      await setDoc(doc(db, 'posts/p3'), { authorId: 'alice', visibleTo: ['alice', 'bob'] });
+    });
+    await assertSucceeds(getDoc(doc(alice, 'posts/p3')));
+    await assertSucceeds(getDoc(doc(bob, 'posts/p3')));
+    await assertSucceeds(addDoc(collection(bob, 'posts/p3/comments'), { authorId: 'bob' }));
+    await assertFails(getDoc(doc(mallory, 'posts/p3')));
+    await assertFails(getDocs(collection(mallory, 'posts/p3/comments')));
+    await assertFails(addDoc(collection(mallory, 'posts/p3/comments'), { authorId: 'mallory' }));
+    await assertFails(getDocs(query(collection(mallory, 'posts'), where('authorId', '==', 'alice'))));
+  });
+});
+
 describe('blocked: deleting other people\'s data', () => {
   for (const target of [
     'posts/p1', 'users/alice', 'friends/alice', 'users/alice/OwnPosts/p1',
