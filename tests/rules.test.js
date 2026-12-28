@@ -7,7 +7,7 @@ const { test, before, beforeEach, after, describe } = require('node:test');
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
 const {
   doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, getDocs, collection, collectionGroup,
-  query, where, writeBatch, increment,
+  query, where, limit, writeBatch, increment,
 } = require('firebase/firestore');
 
 let env;
@@ -63,7 +63,8 @@ describe('app: sign up and contact', () => {
   test('referral signup writes everything in one batch', async () => {
     const zed = env.authenticatedContext('zed').firestore();
     await assertSucceeds(getDocs(query(collectionGroup(visitor, 'ReferralLinks'),
-      where('linkId', '==', 'abc'), where('active', '==', true))));
+      where('linkId', '==', 'abc'), where('active', '==', true), limit(1))));
+    await assertFails(getDocs(collectionGroup(visitor, 'ReferralLinks')));
     const batch = writeBatch(zed);
     batch.set(doc(zed, 'users/zed'), { name: 'zed' });
     batch.set(doc(zed, 'usernames/zed'), { name: 'zed' });
@@ -114,7 +115,10 @@ describe('app: everyday actions', () => {
 
   test('block a friend', async () => {
     await assertSucceeds(getDocs(collection(bob, 'users/alice/OwnPosts')));
-    await assertSucceeds(deleteDoc(doc(bob, 'users/alice/feed/p1')));
+    await assertSucceeds(deleteDoc(doc(bob, 'users/bob/feed/p1')));
+    await assertSucceeds(setDoc(doc(bob, 'posts/b1'), { authorId: 'bob' }));
+    await assertSucceeds(setDoc(doc(bob, 'users/alice/feed/b1'), { postId: 'b1' }));
+    await assertSucceeds(deleteDoc(doc(bob, 'users/alice/feed/b1')));
     await assertSucceeds(updateDoc(doc(bob, 'friends/alice'), { friendsList: [] }));
     await assertSucceeds(setDoc(doc(bob, 'users/bob/BlockedUsers/alice'), { blockedUserId: 'alice' }));
     await assertSucceeds(addDoc(collection(bob, 'BlockedUsers'), { blockerId: 'bob', blockedId: 'alice' }));
@@ -136,6 +140,65 @@ describe('app: everyday actions', () => {
     const request = { uid: 'alice', email: 'alice@example.com' };
     await assertSucceeds(setDoc(doc(alice, 'RequestedAccountDeletion/alice'), request));
     await assertSucceeds(setDoc(doc(alice, 'RequestedAccountDeletion/alice'), request));
+  });
+});
+
+describe('private user data', () => {
+  test('publishing to 40 friends in one batch still works', async () => {
+    const batch = writeBatch(alice);
+    batch.set(doc(alice, 'posts/big'), { authorId: 'alice' });
+    for (let i = 0; i < 40; i++) batch.set(doc(alice, `users/friend${i}/feed/big`), { postId: 'big' });
+    await assertSucceeds(batch.commit());
+  });
+
+  test('removing 40 of my posts from a friend\'s feed, one at a time', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      for (let i = 0; i < 40; i++) {
+        await setDoc(doc(context.firestore(), `posts/m${i}`), { authorId: 'alice' });
+        await setDoc(doc(context.firestore(), `users/bob/feed/m${i}`), { postId: `m${i}` });
+      }
+    });
+    await assertSucceeds(Promise.all(Array.from({ length: 40 }, (_, i) =>
+      deleteDoc(doc(alice, `users/bob/feed/m${i}`)))));
+  });
+
+  test('senders can find and update their notifications', async () => {
+    await assertSucceeds(getDocs(query(collection(bob, 'users/alice/notifications'),
+      where('type', '==', 'reaction'), where('postId', '==', 'p1'), where('reactorId', '==', 'bob'))));
+    const ref = await addDoc(collection(bob, 'users/alice/notifications'), { type: 'comment_tag', commenterId: 'bob', postId: 'p1' });
+    await assertSucceeds(getDocs(query(collection(bob, 'users/alice/notifications'),
+      where('type', '==', 'comment_tag'), where('postId', '==', 'p1'), where('commenterId', '==', 'bob'))));
+    await assertSucceeds(updateDoc(doc(bob, ref.path), { timestamp: 2 }));
+  });
+
+  test('join a conversation, check a block, manage my own requests and links', async () => {
+    await assertSucceeds(updateDoc(doc(mallory, 'users/bob/feed/p1'), { CommentsVisible: true }));
+    await assertSucceeds(getDoc(doc(mallory, 'users/alice/BlockedUsers/mallory')));
+    await assertSucceeds(getDocs(query(collection(alice, 'friendRequests'), where('to', '==', 'alice'))));
+    await assertSucceeds(addDoc(collection(alice, 'friendRequests'), { from: 'alice', to: 'mallory' }));
+    await assertSucceeds(setDoc(doc(alice, 'users/alice/ReferralLinks/z'), { referrerUid: 'alice', active: true }));
+  });
+
+  test('a stranger cannot read other people\'s private data', async () => {
+    for (const name of ['feed', 'notifications', 'OwnPosts', 'BlockedUsers', 'ReferralLinks', 'ActivityLog']) {
+      await assertFails(getDocs(collection(mallory, `users/alice/${name}`)));
+    }
+    await assertFails(getDocs(collection(mallory, 'friendRequests')));
+    await assertFails(getDocs(query(collection(mallory, 'friendRequests'), where('to', '==', 'alice'))));
+  });
+
+  test('a stranger cannot write into other people\'s data', async () => {
+    await assertFails(updateDoc(doc(mallory, 'users/alice'), { name: 'x' }));
+    await assertFails(updateDoc(doc(mallory, 'users/alice'), { NotificationsCounter: 999 }));
+    await assertFails(setDoc(doc(mallory, 'users/alice/OwnPosts/x'), { postId: 'x' }));
+    await assertFails(setDoc(doc(mallory, 'users/alice/feed/p1'), { postId: 'p1' }));
+    await assertFails(deleteDoc(doc(mallory, 'users/bob/feed/p1')));
+    await assertFails(addDoc(collection(mallory, 'users/alice/notifications'), { type: 'reaction', reactorId: 'bob' }));
+    await assertFails(addDoc(collection(mallory, 'users/alice/notifications'), { type: 'spam' }));
+    await assertFails(setDoc(doc(mallory, 'users/alice/BlockedUsers/bob'), {}));
+    await assertFails(setDoc(doc(mallory, 'users/mallory/ReferralLinks/q'), { referrerUid: 'alice', active: true }));
+    await assertFails(addDoc(collection(mallory, 'friendRequests'), { from: 'bob', to: 'alice' }));
+    await assertFails(setDoc(doc(mallory, 'somethingElse/x'), { a: 1 }));
   });
 });
 
