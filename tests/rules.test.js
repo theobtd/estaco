@@ -52,7 +52,7 @@ beforeEach(async () => {
 
 describe('app: sign up and contact', () => {
   test('a visitor checks whether a username is taken', () =>
-    assertSucceeds(getDocs(query(collection(visitor, 'usernames'), where('name', '==', 'zed')))));
+    assertSucceeds(getDocs(query(collection(visitor, 'usernames'), where('name', '==', 'zed'), limit(1)))));
 
   test('a new account creates its profile and username', async () => {
     const zed = env.authenticatedContext('zed').firestore();
@@ -216,6 +216,27 @@ describe('posts and comments', () => {
     await assertFails(setDoc(doc(mallory, 'posts/p9'), { authorId: 'alice' }));
     await assertFails(addDoc(collection(bob, 'posts/p1/comments'), { authorId: 'bob', text: 'a' }));
     await assertFails(setDoc(doc(mallory, 'posts/p1/comments/c1'), { authorId: 'mallory' }));
+  });
+});
+
+describe('profiles and names', () => {
+  test('I read my own profile and my friends\' profiles', async () => {
+    await assertSucceeds(getDoc(doc(alice, 'users/alice')));
+    await assertSucceeds(getDoc(doc(bob, 'users/alice')));
+  });
+
+  test('a stranger cannot read or search profiles', async () => {
+    await assertFails(getDoc(doc(mallory, 'users/alice')));
+    await assertFails(getDocs(collection(mallory, 'users')));
+    await assertFails(getDocs(query(collection(bob, 'users'), where('name', '==', 'alice'), limit(1))));
+  });
+
+  test('names can be looked up one at a time, not listed', async () => {
+    await assertSucceeds(getDocs(query(collection(mallory, 'usernames'), where('name', '==', 'alice'), limit(1))));
+    await assertSucceeds(getDoc(doc(mallory, 'usernames/alice')));
+    await assertFails(getDocs(collection(mallory, 'usernames')));
+    await assertFails(getDocs(collection(visitor, 'usernames')));
+    await assertFails(getDoc(doc(visitor, 'usernames/alice')));
   });
 });
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'estaco-v12'; // Increment version on every update
+const CACHE_NAME = 'estaco-v13'; // Increment version on every update
 const urlsToCache = [
   '/',
   '/index.html',

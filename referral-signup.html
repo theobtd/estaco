@@ -501,7 +501,7 @@
     
       try {
           // 2. Check username uniqueness
-          const nameDoc = await db.collection('usernames').where('name', '==', name).get();
+          const nameDoc = await db.collection('usernames').where('name', '==', name).limit(1).get();
           if (!nameDoc.empty) {
             loader.style.display = 'none';
             errorMsg.textContent = translations[userLanguage]["Username is already taken."];

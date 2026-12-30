@@ -417,7 +417,7 @@
     
       // Check if the username already exists in the usernames collection
       db.collection('usernames')
-        .where('name', '==', name)
+        .where('name', '==', name).limit(1)
         .get()
         .then((querySnapshot) => {
           if (!querySnapshot.empty) {
