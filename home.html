@@ -2709,22 +2709,7 @@
           }).then((post) => {
             // Only add a notification if the reactor is not the author
             if (post.authorId !== user.uid) {
-              // Delete old reaction notifications first
-              deleteOldReactionNotifications(
-                post.authorId, // Author of the post
-                postId,
-                user.uid // Current user (reactor)
-              ).then(() => {
-                // Add the new reaction notification
-                addReactionNotification(
-                  post.authorId, // Author of the post
-                  postId,
-                  user.uid, // Current user (reactor)
-                  user.displayName || "Unknown User",
-                  reaction,
-                  firebase.firestore.FieldValue.serverTimestamp()
-                );
-              });
+              notify('reaction', { postId });
             }
           }).catch((error) => {
             console.error("Transaction failed: ", error);
@@ -3764,100 +3749,7 @@
     // Set default visibility button text
     document.getElementById('visibility-button').textContent = translations[userLanguage]["Visibility: all friends"];
 
-    /**
-     * Adds a comment tag notification to a user's notifications sub-collection.
-     * @param {string} taggedUid - The tagged user's UID.
-     * @param {string} postId - The post's ID.
-     * @param {string} commenterId - The UID of the user who commented and tagged.
-     * @param {string} commenterName - The name of the user who commented and tagged.
-     * @param {Date} timestamp - The timestamp of the comment.
-     */
-    async function addCommentTagNotification(taggedUid, postId, commenterId, commenterName, timestamp) {
-      try {
-        // Fetch the post to get its caption
-        const postDoc = await db.collection('posts').doc(postId).get();
-        let postCaption = postDoc.exists ? postDoc.data().content : "Post not found";
-        // Limit postCaption to 80 characters
-        postCaption = postCaption.length > 80 ? postCaption.substring(0, 80) + "..." : postCaption;
     
-        const notificationsRef = db.collection(`users/${taggedUid}/notifications`);
-        // Query for existing notifications
-        const querySnapshot = await notificationsRef
-          .where('type', '==', 'comment_tag')
-          .where('postId', '==', postId)
-          .where('commenterId', '==', commenterId)
-          .get();
-    
-        if (!querySnapshot.empty) {
-          // Update existing notification
-          querySnapshot.forEach((doc) => {
-            doc.ref.update({
-              timestamp,
-              message: `${commenterName} tagged you again in a comment.`,
-              postCaption: postCaption, // Add the post's caption here (limited to 80 chars)
-            });
-          });
-        } else {
-          // Create new notification
-          await notificationsRef.add({
-            type: "comment_tag",
-            commenterId,
-            commenterName,
-            postId,
-            postCaption: postCaption, // Add the post's caption here (limited to 80 chars)
-            timestamp,
-            message: `${commenterName} tagged you in a comment.`
-          });
-        }
-        // Increment the NotificationsCounter for the tagged user
-        const userRef = db.collection('users').doc(taggedUid);
-        await db.runTransaction(async (transaction) => {
-          const userDoc = await transaction.get(userRef);
-          const currentCount = userDoc.data()?.NotificationsCounter || 0;
-          transaction.update(userRef, { NotificationsCounter: currentCount + 1 });
-        });
-      } catch (error) {
-        console.error("Error adding/updating comment tag notification:", error);
-      }
-    }
-    
-    /**
-     * Adds a tag notification to a user's notifications sub-collection.
-     * @param {string} taggedUid - The tagged user's UID.
-     * @param {string} postId - The post's ID.
-     * @param {string} taggerId - The UID of the user who tagged.
-     * @param {string} taggerName - The name of the user who tagged.
-     * @param {Date} timestamp - The timestamp of the tag.
-     */
-    async function addTagNotification(taggedUid, postId, taggerId, taggerName, timestamp) {
-      try {
-        // Fetch the post to get its caption
-        const postDoc = await db.collection('posts').doc(postId).get();
-        let postCaption = postDoc.exists ? postDoc.data().content : "Post not found";
-        // Limit postCaption to 80 characters
-        postCaption = postCaption.length > 80 ? postCaption.substring(0, 80) + "..." : postCaption;
-    
-        const notificationsRef = db.collection(`users/${taggedUid}/notifications`).doc();
-        await notificationsRef.set({
-          type: "tag",
-          taggerId,
-          taggerName,
-          postId,
-          postCaption: postCaption, // Add the post's caption here (limited to 80 chars)
-          timestamp,
-          message: `${taggerName} tagged you in a post.`
-        });
-        // Increment the NotificationsCounter for the tagged user
-        const userRef = db.collection('users').doc(taggedUid);
-        await db.runTransaction(async (transaction) => {
-          const userDoc = await transaction.get(userRef);
-          const currentCount = userDoc.data()?.NotificationsCounter || 0;
-          transaction.update(userRef, { NotificationsCounter: currentCount + 1 });
-        });
-      } catch (error) {
-        console.error("Error adding tag notification:", error);
-      }
-    }
 
 
     /**
@@ -3880,108 +3772,8 @@
       }
     }
 
-    /**
-     * Adds a notification to a user's notifications sub-collection.
-     * @param {string} userId - The user's UID.
-     * @param {string} postId - The post's ID.
-     * @param {string} reactorId - The UID of the user who reacted.
-     * @param {string} reactorName - The name of the user who reacted.
-     * @param {string} reaction - The type of reaction (like, love, laugh).
-     * @param {Date} timestamp - The timestamp of the reaction.
-     */
-    async function addReactionNotification(userId, postId, reactorId, reactorName, reaction, timestamp) {
-      try {
-        // Fetch the post to get its caption
-        const postDoc = await db.collection('posts').doc(postId).get();
-        let postCaption = postDoc.exists ? postDoc.data().content : "Post not found";
-        // Limit postCaption to 80 characters
-        postCaption = postCaption.length > 80 ? postCaption.substring(0, 80) + "..." : postCaption;
-    
-        const notificationsRef = db.collection(`users/${userId}/notifications`).doc();
-        await notificationsRef.set({
-          type: 'reaction',
-          reactorId,
-          reactorName,
-          reaction,
-          postId,
-          postCaption: postCaption, // Add the post's caption here (limited to 80 chars)
-          timestamp: timestamp,
-        });
-        // Increment the NotificationsCounter for the post author
-        const userRef = db.collection('users').doc(userId);
-        await db.runTransaction(async (transaction) => {
-          const userDoc = await transaction.get(userRef);
-          const currentCount = userDoc.data()?.NotificationsCounter || 0;
-          transaction.update(userRef, { NotificationsCounter: currentCount + 1 });
-        });
-      } catch (error) {
-        console.error('Error adding reaction notification:', error);
-      }
-    }
 
-    /**
-     * Deletes all reaction notifications for a user on a specific post.
-     * @param {string} userId - The user's UID (post author).
-     * @param {string} postId - The post's ID.
-     * @param {string} reactorId - The UID of the user who reacted.
-     */
-    async function deleteOldReactionNotifications(userId, postId, reactorId) {
-      try {
-        const notificationsRef = db.collection(`users/${userId}/notifications`);
-        const querySnapshot = await notificationsRef
-          .where('type', '==', 'reaction')
-          .where('postId', '==', postId)
-          .where('reactorId', '==', reactorId)
-          .get();
-    
-        const batch = db.batch();
-        querySnapshot.forEach((doc) => {
-          batch.delete(doc.ref);
-        });
-        await batch.commit();
-      } catch (error) {
-        console.error('Error deleting old reaction notifications:', error);
-      }
-    }
 
-    /**
-     * Adds a comment notification to a user's notifications sub-collection.
-     * @param {string} userId - The user's UID (post author).
-     * @param {string} postId - The post's ID.
-     * @param {string} commenterId - The UID of the user who commented.
-     * @param {string} commenterName - The name of the user who commented.
-     * @param {string} commentContent - The content of the comment.
-     * @param {Date} timestamp - The timestamp of the comment.
-     */
-    async function addCommentNotification(userId, postId, commenterId, commenterName, commentContent, timestamp) {
-      try {
-        // Fetch the post to get its caption
-        const postDoc = await db.collection('posts').doc(postId).get();
-        let postCaption = postDoc.exists ? postDoc.data().content : "Post not found";
-        // Limit postCaption to 80 characters
-        postCaption = postCaption.length > 80 ? postCaption.substring(0, 80) + "..." : postCaption;
-    
-        const notificationsRef = db.collection(`users/${userId}/notifications`).doc();
-        await notificationsRef.set({
-          type: 'comment',
-          reactorId: commenterId,
-          reactorName: commenterName,
-          commentContent: commentContent,
-          postId: postId,
-          postCaption: postCaption, // Add the post's caption here (limited to 80 chars)
-          timestamp: timestamp,
-        });
-        // Increment the NotificationsCounter for the post author
-        const userRef = db.collection('users').doc(userId);
-        await db.runTransaction(async (transaction) => {
-          const userDoc = await transaction.get(userRef);
-          const currentCount = userDoc.data()?.NotificationsCounter || 0;
-          transaction.update(userRef, { NotificationsCounter: currentCount + 1 });
-        });
-      } catch (error) {
-        console.error('Error adding comment notification:', error);
-      }
-    }
 
     
     

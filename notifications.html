@@ -635,6 +635,7 @@
     }
   </style>
 <script src="safe.js"></script>
+<script src="friends.js"></script>
 </head>
 <body>
   <div id="top-nav-bar">
@@ -1521,15 +1522,7 @@
             });
           }).then((post) => {
             if (post.authorId !== user.uid) {
-              // Add notification for the post author
-              addReactionNotification(
-                post.authorId,
-                postId,
-                user.uid,
-                user.displayName || "Unknown User",
-                reaction,
-                firebase.firestore.FieldValue.serverTimestamp()
-              );
+              notify('reaction', { postId });
             }
           }).catch((error) => {
             console.error("Transaction failed: ", error);
@@ -1871,47 +1864,7 @@
       document.getElementById('loading-overlay').style.display = 'flex';
     
       try {
-        // Add the comment to Firestore
-        const comment = {
-          authorId: user.uid,
-          authorName: user.displayName || "Unknown User",
-          content: fullContent, // Include tags in the content (without "×")
-          timestamp: firebase.firestore.FieldValue.serverTimestamp(),
-          ...(taggedUserUids.length > 0 && { taggedUserUids })
-        };
-    
-        const docRef = await db.collection('posts').doc(postId).collection('comments').add(comment);
-    
-        // Fetch the post to get the author's UID
-        const postDoc = await db.collection('posts').doc(postId).get();
-        if (postDoc.exists) {
-          const post = postDoc.data();
-          if (post.authorId !== user.uid) {
-            await addCommentNotification(
-              post.authorId,
-              postId,
-              user.uid,
-              user.displayName || "Unknown User",
-              fullContent,
-              firebase.firestore.FieldValue.serverTimestamp()
-            );
-          }
-        }
-    
-        // Add tag notifications
-        if (taggedUserUids.length > 0) {
-          for (const taggedUid of taggedUserUids) {
-            if (taggedUid !== user.uid) {
-              await addCommentTagNotification(
-                taggedUid,
-                postId,
-                user.uid,
-                user.displayName || "Unknown User",
-                firebase.firestore.FieldValue.serverTimestamp()
-              );
-            }
-          }
-        }
+        await sendComment(postId, fullContent, taggedUserUids);
 
         // Clear the input and tag preview
         const commentInput = document.querySelector(`.comment-input[data-post-id="${postId}"]`);
@@ -2174,104 +2127,10 @@
     }
 
     // Function to add comment tag notification
-    async function addCommentTagNotification(taggedUid, postId, commenterId, commenterName, timestamp) {
-      try {
-        // Fetch the post to get its caption
-        const postDoc = await db.collection('posts').doc(postId).get();
-        let postCaption = postDoc.exists ? postDoc.data().content : "Post not found";
-        // Limit postCaption to 80 characters
-        postCaption = postCaption.length > 80 ? postCaption.substring(0, 80) + "..." : postCaption;
-    
-        const notificationsRef = db.collection(`users/${taggedUid}/notifications`);
-        // Query for existing notifications
-        const querySnapshot = await notificationsRef
-          .where('type', '==', 'comment_tag')
-          .where('postId', '==', postId)
-          .where('commenterId', '==', commenterId)
-          .get();
-    
-        if (!querySnapshot.empty) {
-          // Update existing notification
-          querySnapshot.forEach((doc) => {
-            doc.ref.update({
-              timestamp,
-              message: `${commenterName} tagged you again in a comment.`,
-              postCaption: postCaption,
-            });
-          });
-        } else {
-          // Create new notification
-          await notificationsRef.add({
-            type: "comment_tag",
-            commenterId,
-            commenterName,
-            postId,
-            postCaption: postCaption,
-            timestamp,
-            message: `${commenterName} tagged you in a comment.`
-          });
-        }
-        // Increment the NotificationsCounter for the tagged user
-        const userRef = db.collection('users').doc(taggedUid);
-        await db.runTransaction(async (transaction) => {
-          const userDoc = await transaction.get(userRef);
-          const currentCount = userDoc.data()?.NotificationsCounter || 0;
-          transaction.update(userRef, { NotificationsCounter: currentCount + 1 });
-        });
-      } catch (error) {
-        console.error("Error adding/updating comment tag notification:", error);
-      }
-    }
     
     // Function to add comment notification
-    async function addCommentNotification(userId, postId, commenterId, commenterName, commentContent, timestamp) {
-      try {
-        const notificationsRef = db.collection(`users/${userId}/notifications`).doc();
-        await notificationsRef.set({
-          type: 'comment',
-          commenterId,
-          commenterName,
-          commentContent,
-          postId,
-          timestamp,
-        });
-    
-        // Increment the NotificationsCounter for the post author
-        const userRef = db.collection('users').doc(userId);
-        await db.runTransaction(async (transaction) => {
-          const userDoc = await transaction.get(userRef);
-          const currentCount = userDoc.data()?.NotificationsCounter || 0;
-          transaction.update(userRef, { NotificationsCounter: currentCount + 1 });
-        });
-      } catch (error) {
-        console.error('Error adding comment notification:', error);
-      }
-    }
     
     // Function to add reaction notification
-    async function addReactionNotification(userId, postId, reactorId, reactorName, reaction, timestamp) {
-      try {
-        const notificationsRef = db.collection(`users/${userId}/notifications`).doc();
-        await notificationsRef.set({
-          type: 'reaction',
-          reactorId,
-          reactorName,
-          reaction,
-          postId,
-          timestamp,
-        });
-    
-        // Increment the NotificationsCounter for the post author
-        const userRef = db.collection('users').doc(userId);
-        await db.runTransaction(async (transaction) => {
-          const userDoc = await transaction.get(userRef);
-          const currentCount = userDoc.data()?.NotificationsCounter || 0;
-          transaction.update(userRef, { NotificationsCounter: currentCount + 1 });
-        });
-      } catch (error) {
-        console.error('Error adding reaction notification:', error);
-      }
-    }
 
     // Global variables for the dropdown
     let currentInputElement = null;

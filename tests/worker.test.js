@@ -121,3 +121,25 @@ test('referrals need a live link and a new account, and sign-in is required', as
   assert.strictEqual((await call('bad', { action: 'accept', fromUid: 'bob' })).status, 401);
   assert.strictEqual((await call('alice', { action: 'accept', fromUid: 'alice' })).status, 400);
 });
+
+test('a reaction notification needs a real reaction, and counts once', async () => {
+  await seed('friends/alice', { friendsList: ['bob'] });
+  await seed('posts/p1', { authorId: 'alice', content: 'hello', reactions: { bob: { type: 'like' } } });
+  const notify = { action: 'notify', type: 'reaction', postId: 'p1' };
+  assert.strictEqual((await call('bob', notify)).sent, true);
+  await call('bob', notify);
+  const sent = await read('users/alice/notifications/reaction_p1_bob');
+  assert.strictEqual(sent.reactorName, 'bob');
+  assert.strictEqual((await read('users/alice')).NotificationsCounter, 1);
+  assert.strictEqual((await call('mallory', notify)).status, 403);
+  await seed('posts/p1', { authorId: 'alice', reactions: {} });
+  assert.strictEqual((await call('bob', notify)).sent, false);
+  assert.strictEqual(await read('users/alice/notifications/reaction_p1_bob'), undefined);
+});
+
+test('a friend request notification needs a real request', async () => {
+  const notify = { action: 'notify', type: 'friend_request', toUid: 'alice' };
+  assert.strictEqual((await call('mallory', notify)).status, 404);
+  assert.strictEqual((await call('bob', notify)).sent, true);
+  assert.strictEqual((await read('users/alice/notifications/request_bob')).requesterName, 'bob');
+});

@@ -1,8 +1,8 @@
 // estaco-post: uploads the media, creates the post and fills the friends' feeds.
 // Paste into the Cloudflare Worker "estaco-post".
 // Secrets: FIREBASE_API_KEY (as before), plus FIREBASE_SERVICE_ACCOUNT_EMAIL and
-// FIREBASE_PRIVATE_KEY, used only to check that tagged people are friends.
-// Everything is written with the user's own login, so the database and
+// FIREBASE_PRIVATE_KEY, used for tags: checking friendships and notifying.
+// The post itself is written with the user's own login, so the database and
 // storage rules apply to it.
 
 const PROJECT_ID = 'estaco-add3c';
@@ -186,13 +186,21 @@ async function handle(request, env, user) {
       postId: text(postId), postTimestamp: time(), authorId: text(me), CommentsVisible: { booleanValue: false },
     }));
   }
-  for (const uid of tagged) {
-    writes.push(set(`users/${uid}/notifications/${newId()}`, {
-      type: text('tag'), taggerId: text(me), taggerName: text(myName), postId: text(postId),
-      timestamp: time(), message: text(`${myName} tagged you.`),
-    }));
-  }
   await db.commit(writes);
+
+  // Only the service account may create notifications
+  if (tagged.length) {
+    try {
+      const admin = firestore(await adminToken(env));
+      await admin.commit(tagged.map((uid) => set(`users/${uid}/notifications/tag_${postId}`, {
+        type: text('tag'), taggerId: text(me), taggerName: text(myName), postId: text(postId),
+        timestamp: time(), message: text(`${myName} tagged you.`),
+      })));
+    } catch (error) {
+      // The post is already published: do not tell the app it failed
+      log('tag-notification-failed', { uid: me, postId, message: error.message });
+    }
+  }
   log('post-created', { uid: me, postId, media: media ? mediaType : 'none', recipients: recipients.length, tagged: tagged.length, limited });
   return { success: true, postId, thumbnailURL: thumbnailUrl };
 }
