@@ -70,7 +70,7 @@ function firestore(token) {
 
 const friendsOf = async (db, uid) => strings((await db.get(`friends/${uid}`))?.fields?.friendsList);
 const nameOf = async (db, user) =>
-  (await db.get(`usernames/${user.localId}`))?.fields?.name?.stringValue || user.displayName || 'Unknown User';
+  (await db.get(`usernames/${user.localId}`))?.fields?.name?.stringValue || 'Unknown User';
 
 export default {
   async fetch(request, env) {

@@ -56,7 +56,10 @@ async function call(me, body) {
 beforeEach(async () => {
   createdAt = () => Date.now();
   await env.clearFirestore();
-  for (const name of ['alice', 'bob', 'mallory', 'zed']) await seed(`users/${name}`, { name, NotificationsCounter: 0 });
+  for (const name of ['alice', 'bob', 'mallory', 'zed']) {
+    await seed(`users/${name}`, { name: 'made-up', NotificationsCounter: 0 });
+    await seed(`usernames/${name}`, { name });
+  }
   await seed('users/alice/OwnPosts/a1', { postId: 'a1', postTimestamp: new Date(1000) });
   await seed('users/bob/OwnPosts/b1', { postId: 'b1', postTimestamp: new Date(2000) });
   await seed('friendRequests/r1', { from: 'bob', to: 'alice' });
@@ -111,7 +114,7 @@ test('if the referrer is full, the new account sends a request instead', async (
   assert.strictEqual((await call('zed', { action: 'referral', linkId: 'abc' })).connected, false);
   assert.strictEqual((await read('friendRequests/zed_alice')).from, 'zed');
   assert.strictEqual((await read('users/alice')).NotificationsCounter, 1);
-  assert.strictEqual((await read('users/alice')).name, 'alice');
+  assert.strictEqual((await read('users/alice')).name, 'made-up');
 });
 
 test('referrals need a live link and a new account, and sign-in is required', async () => {

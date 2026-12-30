@@ -258,8 +258,9 @@ async function friendCount(db, owner) {
   return doc?.fields?.friendsList?.arrayValue?.values?.length || 0;
 }
 
+// The registered username: unlike the profile, its owner cannot change it
 async function nameOf(db, id) {
-  const doc = await db.get(`users/${id}`);
+  const doc = await db.get(`usernames/${id}`);
   const name = doc?.fields?.name?.stringValue;
   if (!name) throw new Refused(404, 'unknown-user');
   return name;
