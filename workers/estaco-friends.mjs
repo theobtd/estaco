@@ -1,4 +1,5 @@
-// estaco-friends: the ONLY thing allowed to change friend lists.
+// estaco-friends: the ONLY thing allowed to change friend lists, and the one that
+// sends reaction and friend request notifications.
 // Paste into a Cloudflare Worker named "estaco-friends".
 // Secrets (same values as estaco-comment):
 //   FIREBASE_SERVICE_ACCOUNT_EMAIL, FIREBASE_PRIVATE_KEY
@@ -42,6 +43,8 @@ export default {
       if (body.action === 'accept') return reply(await accept(db, user.localId, uid(body.fromUid, user)));
       if (body.action === 'remove') return reply(await remove(db, user.localId, uid(body.friendUid, user), body.block === true));
       if (body.action === 'referral') return reply(await referral(db, user, body.linkId));
+      if (body.action === 'notify' && body.type === 'reaction') return reply(await reactionNotice(db, user.localId, body.postId));
+      if (body.action === 'notify' && body.type === 'friend_request') return reply(await requestNotice(db, user.localId, uid(body.toUid, user)));
       throw new Refused(400, 'unknown-action');
     } catch (error) {
       if (error instanceof Refused) {
@@ -162,6 +165,63 @@ async function referral(db, user, linkId) {
   return { connected: true };
 }
 
+// ---------- notifications ----------
+// The app only says what happened. Who it is from, the wording and whether it
+// really happened are all decided here.
+
+async function reactionNotice(db, me, postId) {
+  if (typeof postId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(postId)) throw new Refused(400, 'bad-post');
+  const post = (await db.get(`posts/${postId}`))?.fields;
+  const author = post?.authorId?.stringValue;
+  if (!author) throw new Refused(404, 'post-not-found');
+  if (author === me) return { sent: false };
+  const visibleTo = post.visibleTo?.arrayValue?.values?.map((entry) => entry.stringValue);
+  const friendsDoc = await db.get(`friends/${author}`);
+  const isFriend = friendsDoc?.fields?.friendsList?.arrayValue?.values?.some((entry) => entry.stringValue === me);
+  if (!isFriend || (visibleTo && !visibleTo.includes(me))) throw new Refused(403, 'cannot-see-post');
+
+  const reaction = post.reactions?.mapValue?.fields?.[me]?.mapValue?.fields?.type?.stringValue;
+  const id = `reaction_${postId}_${me}`;
+  if (!reaction) { // the reaction was taken back
+    await db.commit([{ delete: `${ROOT}/users/${author}/notifications/${id}` }]);
+    return { sent: false };
+  }
+  const myName = await nameOf(db, me);
+  const caption = post.content?.stringValue || '';
+  await deliver(db, author, id, {
+    type: text('reaction'), reactorId: text(me), reactorName: text(myName), reaction: text(reaction),
+    postId: text(postId), postCaption: text(caption.length > 80 ? `${caption.slice(0, 80)}...` : caption),
+  });
+  return { sent: true };
+}
+
+async function requestNotice(db, me, to) {
+  if ((await db.requests(me, to)).length === 0) throw new Refused(404, 'no-request');
+  if (await blockedEitherWay(db, me, to)) throw new Refused(403, 'blocked');
+  const myName = await nameOf(db, me);
+  await deliver(db, to, `request_${me}`, {
+    type: text('friend_request'), requesterId: text(me), requesterName: text(myName),
+    message: text(`${myName} sent you a friend request.`),
+  });
+  return { sent: true };
+}
+
+// One notification per sender and subject. The badge only goes up for a new one
+async function deliver(db, to, id, fields) {
+  const path = `users/${to}/notifications/${id}`;
+  const isNew = !(await db.get(path));
+  const writes = [set(path, { ...fields, timestamp: { timestampValue: new Date().toISOString() } })];
+  if (isNew) {
+    writes.push({
+      update: { name: `${ROOT}/users/${to}`, fields: {} },
+      updateMask: { fieldPaths: [] },
+      updateTransforms: [{ fieldPath: 'NotificationsCounter', increment: { integerValue: '1' } }],
+      currentDocument: { exists: true },
+    });
+  }
+  await db.commit(writes);
+}
+
 // ---------- helpers ----------
 
 const text = (value) => ({ stringValue: value });
@@ -198,8 +258,9 @@ async function friendCount(db, owner) {
   return doc?.fields?.friendsList?.arrayValue?.values?.length || 0;
 }
 
+// The registered username: unlike the profile, its owner cannot change it
 async function nameOf(db, id) {
-  const doc = await db.get(`users/${id}`);
+  const doc = await db.get(`usernames/${id}`);
   const name = doc?.fields?.name?.stringValue;
   if (!name) throw new Refused(404, 'unknown-user');
   return name;

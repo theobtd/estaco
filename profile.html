@@ -1020,7 +1020,7 @@
                     pendingFriendRequestsDiv.innerHTML = '';
                     const renderedRequests = new Set();
                     
-                    snapshot.forEach(doc => {
+                    snapshot.forEach(async doc => {
                         const request = doc.data();
                         if (renderedRequests.has(request.from)) {
                             console.warn('Duplicate request detected for:', request.from);
@@ -1028,8 +1028,9 @@
                         }
                         renderedRequests.add(request.from);
         
-                        // USE THE NAME SAVED DIRECTLY IN THE REQUEST
-                        const fromName = request.fromName || "Unknown User"; 
+                        // Show the sender's registered name, not whatever the request says
+                        const nameDoc = await db.collection('usernames').doc(request.from).get();
+                        const fromName = nameDoc.data()?.name || "Unknown User";
                         
                         const requestDiv = document.createElement('div');
                         requestDiv.className = 'pending-friend';
@@ -1212,14 +1213,8 @@
                         timestamp: firebase.firestore.FieldValue.serverTimestamp()
                     }).then(() => {
                         alert(translations[userLanguage]["Friend request sent!"]);
-                        // Add notification for the target user
-                        addFriendRequestNotification(
-                          toId, // Target user's UID
-                          fromId, // Requester's UID
-                          fromName, // Requester's name
-                          firebase.firestore.FieldValue.serverTimestamp()
-                        );
-                        // Hide loader
+                        notify('friend_request', { toUid: toId });
+                                                // Hide loader
                         document.getElementById('loader-modal').style.display = 'none';
                     }).catch(error => {
                         console.error('Error sending friend request: ', error);
@@ -1969,34 +1964,6 @@
           }
         });
 
-        /**
-         * Adds a friend request notification to a user's notifications sub-collection.
-         * @param {string} targetUid - The target user's UID.
-         * @param {string} requesterId - The UID of the user who sent the request.
-         * @param {string} requesterName - The name of the user who sent the request.
-         * @param {Date} timestamp - The timestamp of the request.
-         */
-        async function addFriendRequestNotification(targetUid, requesterId, requesterName, timestamp) {
-          try {
-            const notificationsRef = db.collection(`users/${targetUid}/notifications`).doc();
-            await notificationsRef.set({
-              type: "friend_request",
-              requesterId: requesterId,
-              requesterName: requesterName,
-              timestamp: timestamp,
-              message: `${requesterName} sent you a friend request.`
-            });
-            // Increment the NotificationsCounter for the target user
-            const userRef = db.collection('users').doc(targetUid);
-            await db.runTransaction(async (transaction) => {
-              const userDoc = await transaction.get(userRef);
-              const currentCount = userDoc.data()?.NotificationsCounter || 0;
-              transaction.update(userRef, { NotificationsCounter: currentCount + 1 });
-            });
-          } catch (error) {
-            console.error("Error adding friend request notification:", error);
-          }
-        }
         
         // Handle cancel
         document.getElementById('crop-cancel-button').addEventListener('click', () => {
@@ -2219,13 +2186,7 @@
                 const userDoc = await db.collection('users').doc(user.uid).get();
                 const authorName = userDoc.data().name || user.displayName || "Unknown";
                 
-                // Add the comment to Firestore
-                await db.collection('posts').doc(postId).collection('comments').add({
-                    authorId: user.uid,
-                    authorName: authorName,
-                    text: text,
-                    timestamp: firebase.firestore.FieldValue.serverTimestamp()
-                });
+                await sendComment(postId, escapeHtml(text));
                 
                 // Increment comment count on the main post document
                 const postRef = db.collection('posts').doc(postId);
@@ -2239,30 +2200,7 @@
                 
                 // Clear input and reload comments
                 inputEl.value = '';
-                await loadComments(postId); 
-                
-                // Notification logic: Notify post owner if someone else comments
-                const currentPostDoc = await postRef.get();
-                const postOwnerId = currentPostDoc.data().authorId;
-                
-                if (postOwnerId && postOwnerId !== user.uid) {
-                    await db.collection(`users/${postOwnerId}/notifications`).add({
-                        type: "comment",
-                        postId: postId,
-                        senderId: user.uid,
-                        senderName: authorName,
-                        message: `${authorName} commented on your post.`,
-                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
-                    });
-                    
-                    // Increment target's notification counter
-                    const targetRef = db.collection('users').doc(postOwnerId);
-                    await db.runTransaction(async (t) => {
-                       const tDoc = await t.get(targetRef);
-                       const count = tDoc.data()?.NotificationsCounter || 0;
-                       t.update(targetRef, { NotificationsCounter: count + 1 });
-                    });
-                }
+                await loadComments(postId);
                 
             } catch (error) {
                 console.error("Error posting comment:", error);

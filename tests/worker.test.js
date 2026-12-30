@@ -56,7 +56,10 @@ async function call(me, body) {
 beforeEach(async () => {
   createdAt = () => Date.now();
   await env.clearFirestore();
-  for (const name of ['alice', 'bob', 'mallory', 'zed']) await seed(`users/${name}`, { name, NotificationsCounter: 0 });
+  for (const name of ['alice', 'bob', 'mallory', 'zed']) {
+    await seed(`users/${name}`, { name: 'made-up', NotificationsCounter: 0 });
+    await seed(`usernames/${name}`, { name });
+  }
   await seed('users/alice/OwnPosts/a1', { postId: 'a1', postTimestamp: new Date(1000) });
   await seed('users/bob/OwnPosts/b1', { postId: 'b1', postTimestamp: new Date(2000) });
   await seed('friendRequests/r1', { from: 'bob', to: 'alice' });
@@ -111,7 +114,7 @@ test('if the referrer is full, the new account sends a request instead', async (
   assert.strictEqual((await call('zed', { action: 'referral', linkId: 'abc' })).connected, false);
   assert.strictEqual((await read('friendRequests/zed_alice')).from, 'zed');
   assert.strictEqual((await read('users/alice')).NotificationsCounter, 1);
-  assert.strictEqual((await read('users/alice')).name, 'alice');
+  assert.strictEqual((await read('users/alice')).name, 'made-up');
 });
 
 test('referrals need a live link and a new account, and sign-in is required', async () => {
@@ -120,4 +123,26 @@ test('referrals need a live link and a new account, and sign-in is required', as
   assert.strictEqual((await call('mallory', { action: 'referral', linkId: 'abc' })).error, 'not-a-new-account');
   assert.strictEqual((await call('bad', { action: 'accept', fromUid: 'bob' })).status, 401);
   assert.strictEqual((await call('alice', { action: 'accept', fromUid: 'alice' })).status, 400);
+});
+
+test('a reaction notification needs a real reaction, and counts once', async () => {
+  await seed('friends/alice', { friendsList: ['bob'] });
+  await seed('posts/p1', { authorId: 'alice', content: 'hello', reactions: { bob: { type: 'like' } } });
+  const notify = { action: 'notify', type: 'reaction', postId: 'p1' };
+  assert.strictEqual((await call('bob', notify)).sent, true);
+  await call('bob', notify);
+  const sent = await read('users/alice/notifications/reaction_p1_bob');
+  assert.strictEqual(sent.reactorName, 'bob');
+  assert.strictEqual((await read('users/alice')).NotificationsCounter, 1);
+  assert.strictEqual((await call('mallory', notify)).status, 403);
+  await seed('posts/p1', { authorId: 'alice', reactions: {} });
+  assert.strictEqual((await call('bob', notify)).sent, false);
+  assert.strictEqual(await read('users/alice/notifications/reaction_p1_bob'), undefined);
+});
+
+test('a friend request notification needs a real request', async () => {
+  const notify = { action: 'notify', type: 'friend_request', toUid: 'alice' };
+  assert.strictEqual((await call('mallory', notify)).status, 404);
+  assert.strictEqual((await call('bob', notify)).sent, true);
+  assert.strictEqual((await read('users/alice/notifications/request_bob')).requesterName, 'bob');
 });

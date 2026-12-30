@@ -81,19 +81,16 @@ describe('app: everyday actions', () => {
     batch.set(doc(alice, 'posts/p2'), { authorId: 'alice' });
     batch.set(doc(alice, 'users/alice/OwnPosts/p2'), { postId: 'p2' });
     batch.set(doc(alice, 'users/bob/feed/p2'), { postId: 'p2' });
-    batch.set(doc(alice, 'users/bob/notifications/n2'), { type: 'tag', taggerId: 'alice' });
     await assertSucceeds(batch.commit());
   });
 
-  test('react to a friend\'s post and notify them', async () => {
-    await assertSucceeds(updateDoc(doc(bob, 'posts/p1'), { reactions: { bob: { type: 'like' } } }));
-    await assertSucceeds(deleteDoc(doc(bob, 'users/alice/notifications/n1')));
-    await assertSucceeds(addDoc(collection(bob, 'users/alice/notifications'), { reactorId: 'bob' }));
-    await assertSucceeds(updateDoc(doc(bob, 'users/alice'), { NotificationsCounter: 1 }));
-  });
+  test('react to a friend\'s post', () =>
+    assertSucceeds(updateDoc(doc(bob, 'posts/p1'), { reactions: { bob: { type: 'like' } } })));
 
-  test('comment from the profile page', () =>
-    assertSucceeds(addDoc(collection(bob, 'posts/p1/comments'), { authorId: 'bob', text: 'yo' })));
+  test('manage my own notifications and badge', async () => {
+    await assertSucceeds(updateDoc(doc(alice, 'users/alice'), { NotificationsCounter: 0 }));
+    await assertSucceeds(deleteDoc(doc(alice, 'users/alice/notifications/n1')));
+  });
 
   test('delete my own post everywhere', async () => {
     await assertSucceeds(deleteDoc(doc(alice, 'users/alice/OwnPosts/p1')));
@@ -138,13 +135,11 @@ describe('private user data', () => {
   });
 
 
-  test('senders can find and update their notifications', async () => {
-    await assertSucceeds(getDocs(query(collection(bob, 'users/alice/notifications'),
-      where('type', '==', 'reaction'), where('postId', '==', 'p1'), where('reactorId', '==', 'bob'))));
-    const ref = await addDoc(collection(bob, 'users/alice/notifications'), { type: 'comment_tag', commenterId: 'bob', postId: 'p1' });
-    await assertSucceeds(getDocs(query(collection(bob, 'users/alice/notifications'),
-      where('type', '==', 'comment_tag'), where('postId', '==', 'p1'), where('commenterId', '==', 'bob'))));
-    await assertSucceeds(updateDoc(doc(bob, ref.path), { timestamp: 2 }));
+  test('nobody can create, change or count notifications for someone else', async () => {
+    await assertFails(addDoc(collection(bob, 'users/alice/notifications'), { type: 'reaction', reactorId: 'bob' }));
+    await assertFails(updateDoc(doc(bob, 'users/alice/notifications/n1'), { reactorName: 'x' }));
+    await assertFails(deleteDoc(doc(bob, 'users/alice/notifications/n1')));
+    await assertFails(updateDoc(doc(bob, 'users/alice'), { NotificationsCounter: 1 }));
   });
 
   test('join a conversation, check a block, manage my own requests and links', async () => {
@@ -217,12 +212,10 @@ describe('posts and comments', () => {
     await assertFails(updateDoc(doc(bob, 'posts/p1'), { reactions: { alice: { type: 'like' } } }));
   });
 
-  test('nobody can post or comment in someone else\'s name, or rewrite comments', async () => {
+  test('nobody posts in someone else\'s name, or writes comments directly', async () => {
     await assertFails(setDoc(doc(mallory, 'posts/p9'), { authorId: 'alice' }));
-    await assertFails(addDoc(collection(bob, 'posts/p1/comments'), { authorId: 'alice' }));
-    const ref = await addDoc(collection(bob, 'posts/p1/comments'), { authorId: 'bob', text: 'a' });
-    await assertFails(updateDoc(doc(mallory, ref.path), { text: 'b' }));
-    await assertFails(deleteDoc(doc(mallory, ref.path)));
+    await assertFails(addDoc(collection(bob, 'posts/p1/comments'), { authorId: 'bob', text: 'a' }));
+    await assertFails(setDoc(doc(mallory, 'posts/p1/comments/c1'), { authorId: 'mallory' }));
   });
 });
 
@@ -235,7 +228,7 @@ describe('posts for selected friends', () => {
     });
     await assertSucceeds(getDoc(doc(alice, 'posts/p3')));
     await assertSucceeds(getDoc(doc(bob, 'posts/p3')));
-    await assertSucceeds(addDoc(collection(bob, 'posts/p3/comments'), { authorId: 'bob' }));
+    await assertSucceeds(getDocs(collection(bob, 'posts/p3/comments')));
     await assertFails(getDoc(doc(mallory, 'posts/p3')));
     await assertFails(getDocs(collection(mallory, 'posts/p3/comments')));
     await assertFails(addDoc(collection(mallory, 'posts/p3/comments'), { authorId: 'mallory' }));
