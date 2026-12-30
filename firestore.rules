@@ -2,9 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // Profiles: name and picture, readable by anyone signed in
+    // Profiles (name, picture, language): yours, and your friends'
     match /users/{userId} {
-      allow read: if request.auth != null;
+      allow get: if request.auth != null && canSee(userId);
       allow create, delete: if request.auth != null && userId == request.auth.uid;
       allow update: if request.auth != null && userId == request.auth.uid;
     }
@@ -53,7 +53,9 @@ service cloud.firestore {
 
     // Usernames collection
     match /usernames/{usernameId} {
-      allow read: if true;
+      // Names stay findable (sign up, adding a friend), but only one per search
+      allow get: if request.auth != null;
+      allow list: if request.query.limit <= 1;
       allow create: if request.auth != null && usernameId == request.auth.uid;
       allow update, delete: if false;
     }

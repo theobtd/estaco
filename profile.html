@@ -1112,7 +1112,7 @@
                                 }
         
                                 // Proceed with searching for the target user
-                                db.collection('users').where('name', '==', friendName).get()
+                                db.collection('usernames').where('name', '==', friendName).limit(1).get()
                                     .then(snapshot => {
                                         if (!snapshot.empty) {
                                             const friendDoc = snapshot.docs[0];
@@ -1499,7 +1499,7 @@
               const promises = [];
               snapshot.forEach((doc) => {
                 const blockedUserId = doc.id;
-                const promise = db.collection('users').doc(blockedUserId).get()
+                const promise = db.collection('usernames').doc(blockedUserId).get()
                   .then((userDoc) => {
                     if (userDoc.exists) {
                       const blockedUserName = userDoc.data().name;

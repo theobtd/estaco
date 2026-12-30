@@ -28,6 +28,8 @@ test('profile pictures belong to their owner', async () => {
   await assertSucceeds(uploadBytes(ref(alice, 'profilePictures/alice'), bytes, image));
   await assertFails(uploadBytes(ref(mallory, 'profilePictures/alice'), bytes, image));
   await assertFails(deleteObject(ref(mallory, 'profilePictures/alice')));
+  await assertFails(getMetadata(ref(mallory, 'profilePictures/alice')));
+  await assertSucceeds(getMetadata(ref(alice, 'profilePictures/alice')));
   await assertFails(uploadBytes(ref(alice, 'profilePictures/alice'), bytes, { contentType: 'text/html' }));
 });
 
