@@ -33,3 +33,8 @@ function notify(type, details) {
   return friendsAction('notify', { type, ...details })
     .catch((error) => console.warn('Notification not sent:', error.message));
 }
+
+// Usernames are unique, which only the Worker can guarantee
+function registerUsername(name) {
+  return friendsAction('register', { name });
+}

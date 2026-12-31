@@ -310,6 +310,7 @@
   <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-functions-compat.js"></script>
+  <script src="friends.js"></script>
   <script>
     const firebaseConfig = {
       apiKey: "AIzaSyB1txjASKb_6VPhKBpQh_Y3hoPHsNWwZ_0",
@@ -401,6 +402,10 @@
         errorMessage.textContent = translations[userLanguage]["Passwords do not match."];
         return;
       }
+      if (!name || name.length > 30) {
+        errorMessage.textContent = translations[userLanguage]['Please choose a username of up to 30 characters.'] || 'Please choose a username of up to 30 characters.';
+        return;
+      }
       if (!isValidUsername(name)) {
         errorMessage.textContent = translations[userLanguage]["Username cannot contain spaces."];
         return;
@@ -432,17 +437,21 @@
               const user = userCredential.user;
               return user.updateProfile({ displayName: name });
             })
+            // The Worker refuses a name that is already in use; then remove the new account
+            .then(() => registerUsername(name).catch(async (error) => {
+              await auth.currentUser.delete().catch(console.error);
+              throw error;
+            }))
             .then(() => {
               const user = auth.currentUser;
-              // Write to both users and usernames collections
+              // Save the profile
               const userData = {
                 name: name,
                 language: language,
                 profilePictureURL: null
               };
               return Promise.all([
-                db.collection('users').doc(user.uid).set(userData),
-                db.collection('usernames').doc(user.uid).set({ name: name })
+                db.collection('users').doc(user.uid).set(userData)
               ]);
             })
             .then(() => {
@@ -486,6 +495,8 @@
                       signupLoading.style.display = 'none';
                       if (error.code === 'auth/email-already-in-use') {
                         errorMessage.innerHTML = translations[userLanguage]["Email already in use. If you didn't receive a verification email, please <u><strong>check your spam folder</strong></u>."];              
+                      } else if (error.code === 'name-taken') {
+                        errorMessage.textContent = translations[userLanguage]["Username is already taken."];
                       } else {
                         errorMessage.textContent = error.message;
                       }
