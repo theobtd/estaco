@@ -91,7 +91,7 @@
   <h1 data-i18n="Estaco">Estaco</h1>
   
   <div id="referral-banner">
-    <span id="welcome-msg" data-i18n="Join your friend on Estaco!" data-referrer-name="your friend">Join your friend on Estaco!</span>
+    <span id="welcome-msg" data-referrer-name="your friend">Join your friend on Estaco!</span>
   </div>
 
   <div id="signup-form">
@@ -208,8 +208,11 @@
           referrerUid = linkData.referrerUid;
           referrerName = linkData.referrerName;
     
-          document.getElementById('welcome-msg').textContent = 
-            translations[userLanguage]["Join your friend on Estaco!"].replace("your friend", referrerName);
+          // Kept on the banner so that changing language keeps the name
+          if (referrerName) {
+            document.getElementById('welcome-msg').setAttribute('data-referrer-name', referrerName);
+            updatePageLanguage(userLanguage);
+          }
         }
       } catch (error) {
         console.error("Error identifying referrer:", error);
@@ -438,7 +441,7 @@
       } else {
         // Replace {name} placeholder with the actual name
         let template = lang["Join {name} on Estaco!"];
-        welcomeMsg.textContent = template.replace("{name}", refName);
+        welcomeMsg.textContent = template.replace("{name}", () => refName);
       }
     }
     
