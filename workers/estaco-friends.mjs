@@ -11,8 +11,7 @@ const WEB_API_KEY = 'AIzaSyB1txjASKb_6VPhKBpQh_Y3hoPHsNWwZ_0'; // public, same a
 const ROOT = `projects/${PROJECT_ID}/databases/(default)/documents`;
 const API = 'https://firestore.googleapis.com/v1/';
 
-const MAX_FRIENDS_ACCEPT = 30;   // same limits as before
-const MAX_FRIENDS_REFERRAL = 15;
+const MAX_FRIENDS = 30;
 const NEW_ACCOUNT_MS = 60 * 60 * 1000;
 
 const CORS = {
@@ -83,7 +82,7 @@ async function accept(db, me, from) {
   const requests = await db.requests(from, me);
   if (requests.length === 0) throw new Refused(404, 'no-request');
   if (await blockedEitherWay(db, me, from)) throw new Refused(403, 'blocked');
-  if ((await friendCount(db, me)) >= MAX_FRIENDS_ACCEPT) throw new Refused(409, 'friend-limit');
+  if ((await friendCount(db, me)) >= MAX_FRIENDS) throw new Refused(409, 'friend-limit');
 
   const reverse = await db.requests(me, from);
   await db.commit([
@@ -138,7 +137,7 @@ async function referral(db, user, linkId) {
   if (await blockedEitherWay(db, me, referrer)) throw new Refused(403, 'blocked');
 
   const myName = await nameOf(db, me);
-  if ((await friendCount(db, referrer)) >= MAX_FRIENDS_REFERRAL) {
+  if ((await friendCount(db, referrer)) >= MAX_FRIENDS) {
     if ((await db.requests(me, referrer)).length === 0) {
       const timestamp = { timestampValue: new Date().toISOString() };
       await db.commit([
