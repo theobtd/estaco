@@ -110,7 +110,7 @@ test('a new account joins through a referral link', async () => {
 });
 
 test('if the referrer is full, the new account sends a request instead', async () => {
-  await seed('friends/alice', { friends: [], friendsList: Array.from({ length: 15 }, (_, i) => `f${i}`) });
+  await seed('friends/alice', { friends: [], friendsList: Array.from({ length: 30 }, (_, i) => `f${i}`) });
   assert.strictEqual((await call('zed', { action: 'referral', linkId: 'abc' })).connected, false);
   assert.strictEqual((await read('friendRequests/zed_alice')).from, 'zed');
   assert.strictEqual((await read('users/alice')).NotificationsCounter, 1);
