@@ -484,6 +484,10 @@
         errorMsg.textContent = translations[userLanguage]["Passwords do not match."];
         return;
       }
+      if (!name || name.length > 30) {
+        errorMsg.textContent = translations[userLanguage]['Please choose a username of up to 30 characters.'] || 'Please choose a username of up to 30 characters.';
+        return;
+      }
       if (name.includes(" ")) { 
         errorMsg.textContent = translations[userLanguage]["Username cannot contain spaces."];
         return;
@@ -516,11 +520,14 @@
           // Update auth profile
           await user.updateProfile({ displayName: name });
       
-          // 4. Create the profile
-          const batch = db.batch();
-          batch.set(db.collection('users').doc(newUid), { name, language, profilePictureURL: null });
-          batch.set(db.collection('usernames').doc(newUid), { name });
-          await batch.commit();
+          // 4. Register the username, then create the profile
+          try {
+              await registerUsername(name);
+          } catch (error) {
+              await user.delete().catch(console.error);
+              throw error;
+          }
+          await db.collection('users').doc(newUid).set({ name, language, profilePictureURL: null });
 
           // 5. Connect with the referrer (or send a request if their list is full)
           let connected = null;
@@ -546,6 +553,8 @@
           if (error.code === 'auth/email-already-in-use') {
             // We use innerHTML here because the translation contains HTML formatting tags
             errorMsg.innerHTML = translations[userLanguage]["Email already in use. If you didn't receive a verification email, please <u><strong>check your spam folder</strong></u>."];
+          } else if (error.code === 'name-taken') {
+            errorMsg.textContent = translations[userLanguage]["Username is already taken."];
           } else {
             errorMsg.textContent = error.message;
           }

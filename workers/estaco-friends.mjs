@@ -1,5 +1,5 @@
 // estaco-friends: the ONLY thing allowed to change friend lists, and the one that
-// sends reaction and friend request notifications.
+// sends reaction and friend request notifications and registers usernames.
 // Paste into a Cloudflare Worker named "estaco-friends".
 // Secrets (same values as estaco-comment):
 //   FIREBASE_SERVICE_ACCOUNT_EMAIL, FIREBASE_PRIVATE_KEY
@@ -45,6 +45,7 @@ export default {
       if (body.action === 'referral') return reply(await referral(db, user, body.linkId));
       if (body.action === 'notify' && body.type === 'reaction') return reply(await reactionNotice(db, user.localId, body.postId));
       if (body.action === 'notify' && body.type === 'friend_request') return reply(await requestNotice(db, user.localId, uid(body.toUid, user)));
+      if (body.action === 'register') return reply(await register(db, user.localId, body.name));
       throw new Refused(400, 'unknown-action');
     } catch (error) {
       if (error instanceof Refused) {
@@ -163,6 +164,40 @@ async function referral(db, user, linkId) {
   ]);
   await fillFeeds(db, me, referrer);
   return { connected: true };
+}
+
+// ---------- usernames ----------
+// A username is how people add each other, so no two accounts may share one,
+// whatever the capitals. A "claim" document per name settles races.
+
+const nameKey = (name) => name.normalize('NFKC').toLowerCase();
+
+async function register(db, me, name) {
+  // No spaces or invisible characters
+  if (typeof name !== 'string' || !name || name.length > 30 || /[\s\p{C}]/u.test(name)) {
+    throw new Refused(400, 'bad-name');
+  }
+  if (await db.get(`usernames/${me}`)) throw new Refused(409, 'already-registered');
+
+  // Names registered before claims existed have none, so look at all of them
+  const key = nameKey(name);
+  const taken = (await db.usernames()).some((doc) => nameKey(doc.fields?.name?.stringValue || '') === key);
+  if (taken) throw new Refused(409, 'name-taken');
+
+  const claimPath = `usernameClaims/n_${encodeURIComponent(key)}`;
+  const claim = await db.get(claimPath);
+  // A claim whose account has since been removed can be taken over
+  if (claim && await db.get(`usernames/${claim.fields.uid.stringValue}`)) throw new Refused(409, 'name-taken');
+  try {
+    await db.commit([
+      { ...set(claimPath, { uid: text(me) }), currentDocument: claim ? { updateTime: claim.updateTime } : { exists: false } },
+      { ...set(`usernames/${me}`, { name: text(name) }), currentDocument: { exists: false } },
+    ]);
+  } catch (error) {
+    if (/ALREADY_EXISTS|FAILED_PRECONDITION/.test(error.message)) throw new Refused(409, 'name-taken');
+    throw error;
+  }
+  return { registered: true };
 }
 
 // ---------- notifications ----------
@@ -301,6 +336,7 @@ async function database(env) {
 
   return {
     get: (path) => call(`${ROOT}/${path}`),
+    usernames: () => runQuery(ROOT, { from: [{ collectionId: 'usernames' }] }),
     async commit(writes) {
       for (let i = 0; i < writes.length; i += 400) await call(`${ROOT}:commit`, { writes: writes.slice(i, i + 400) });
     },

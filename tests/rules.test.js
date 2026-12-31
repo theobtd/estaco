@@ -54,10 +54,13 @@ describe('app: sign up and contact', () => {
   test('a visitor checks whether a username is taken', () =>
     assertSucceeds(getDocs(query(collection(visitor, 'usernames'), where('name', '==', 'zed'), limit(1)))));
 
-  test('a new account creates its profile and username', async () => {
+  test('a new account creates its profile, but registers no name itself', async () => {
     const zed = env.authenticatedContext('zed').firestore();
     await assertSucceeds(setDoc(doc(zed, 'users/zed'), { name: 'zed' }));
-    await assertSucceeds(setDoc(doc(zed, 'usernames/zed'), { name: 'zed' }));
+    await assertFails(setDoc(doc(zed, 'usernames/zed'), { name: 'alice' }));
+    await assertFails(setDoc(doc(zed, 'usernameClaims/n_zed'), { uid: 'zed' }));
+    await assertFails(updateDoc(doc(zed, 'users/zed'), { name: 'alice' }));
+    await assertSucceeds(updateDoc(doc(zed, 'users/zed'), { language: 'French' }));
   });
 
   test('referral signup: look up the link, then create the profile', async () => {
@@ -65,10 +68,7 @@ describe('app: sign up and contact', () => {
     await assertSucceeds(getDocs(query(collectionGroup(visitor, 'ReferralLinks'),
       where('linkId', '==', 'abc'), where('active', '==', true), limit(1))));
     await assertFails(getDocs(collectionGroup(visitor, 'ReferralLinks')));
-    const batch = writeBatch(zed);
-    batch.set(doc(zed, 'users/zed'), { name: 'zed' });
-    batch.set(doc(zed, 'usernames/zed'), { name: 'zed' });
-    await assertSucceeds(batch.commit());
+    await assertSucceeds(setDoc(doc(zed, 'users/zed'), { name: 'zed' }));
   });
 
   test('a visitor sends a contact message', () =>

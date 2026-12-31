@@ -146,3 +146,19 @@ test('a friend request notification needs a real request', async () => {
   assert.strictEqual((await call('bob', notify)).sent, true);
   assert.strictEqual((await read('users/alice/notifications/request_bob')).requesterName, 'bob');
 });
+
+test('a username can only be used once, whatever the capitals', async () => {
+  const register = (me, name) => call(me, { action: 'register', name });
+  assert.strictEqual((await register('new1', 'Alice')).error, 'name-taken');
+  assert.strictEqual((await register('new1', 'two words')).error, 'bad-name');
+  assert.strictEqual((await register('new1', '')).error, 'bad-name');
+  assert.strictEqual((await register('new1', 'Théo')).status, 200);
+  assert.strictEqual((await read('usernames/new1')).name, 'Théo');
+  assert.strictEqual((await register('new1', 'other')).error, 'already-registered');
+  assert.strictEqual((await register('new2', 'THÉO')).error, 'name-taken');
+});
+
+test('two people asking for the same name at once: only one gets it', async () => {
+  const results = await Promise.all(['new1', 'new2'].map((me) => call(me, { action: 'register', name: 'sam' })));
+  assert.deepStrictEqual(results.map((r) => r.status).sort(), [200, 409]);
+});
