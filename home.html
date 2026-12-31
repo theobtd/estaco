@@ -1650,10 +1650,15 @@
     let currentAtPosition = -1;
     let currentQuery = "";
     
+    let currentAtNode = null;
+
     // Function to show the dropdown with friends
     async function showUserTagDropdown(inputElement, query, atPos) {
       currentInputElement = inputElement;
       currentAtPosition = atPos;
+      // Remember the text holding the "@": tapping the list can move the cursor
+      const caret = window.getSelection();
+      currentAtNode = caret.rangeCount ? caret.getRangeAt(0).startContainer : null;
       currentQuery = query;
     
       const dropdown = document.getElementById('user-tag-dropdown');
@@ -1699,6 +1704,10 @@
     // Function to insert the selected user into the input (UPDATED)
     function insertTaggedUser(inputElement, username, atPos, uid) {
       const postId = inputElement.getAttribute('data-post-id');
+      if (!postId) {
+        insertInlineTag(inputElement, username, uid);
+        return;
+      }
       const tagPreview = document.getElementById(`tag-preview-${postId}`);
     
       // Check if the tag already exists
@@ -1784,11 +1793,37 @@
       hideUserTagDropdown();
     }
     
+    // Replaces the "@..." being typed with the friend's name, as a single block
+    function insertInlineTag(inputElement, username, uid) {
+      const node = currentAtNode;
+      if (!node || node.nodeType !== Node.TEXT_NODE || !inputElement.contains(node)) return;
+      const at = node.textContent.lastIndexOf('@');
+      if (at === -1) return;
+
+      const tag = document.createElement('span');
+      tag.className = 'tag-validated';
+      tag.dataset.uid = uid;
+      tag.contentEditable = 'false'; // one backspace removes the whole tag
+      tag.textContent = `@${username}`;
+
+      const rest = node.splitText(at);
+      rest.textContent = '\u00a0';
+      node.parentNode.insertBefore(tag, rest);
+
+      inputElement.focus();
+      const range = document.createRange();
+      range.setStart(rest, 1);
+      range.collapse(true);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+
     // Listen for @ in the post-content div
     postContent.addEventListener('input', (e) => {
       const selection = window.getSelection();
       const range = selection.getRangeAt(0);
-      const text = postContent.textContent;
+      const text = range.startContainer.textContent;
       const cursorPos = range.startOffset;
     
       // Check if the character before the cursor is @ and not part of a tag
@@ -1822,7 +1857,7 @@
     postContent.addEventListener('click', (e) => {
       const selection = window.getSelection();
       const range = selection.getRangeAt(0);
-      const text = postContent.textContent;
+      const text = range.startContainer.textContent;
       const cursorPos = range.startOffset;
       const lastAtPos = text.lastIndexOf('@', cursorPos - 1);
     
