@@ -1809,9 +1809,7 @@
             
               // --- 2. Fetch Reaction Counts for 3 Types ---
               // Defaulting to 0 if the reactions map or specific reaction doesn't exist yet
-              let likeCount = Number(post.reactions?.like) || 0;
-              let heartCount = Number(post.reactions?.heart) || 0;
-              let laughCount = Number(post.reactions?.laugh) || 0;
+              const { like: likeCount, love: heartCount, laugh: laughCount } = countReactions(post.reactions);
             
               let mediaHTML = '';
               if (post.photoURL) {
@@ -1840,7 +1838,7 @@
                       <button class="action-button" onclick="toggleReaction('${post.id}', 'like')">
                         👍 <span id="like-count-${post.id}">${likeCount}</span>
                       </button>
-                      <button class="action-button" onclick="toggleReaction('${post.id}', 'heart')">
+                      <button class="action-button" onclick="toggleReaction('${post.id}', 'love')">
                         ❤️ <span id="heart-count-${post.id}">${heartCount}</span>
                       </button>
                       <button class="action-button" onclick="toggleReaction('${post.id}', 'laugh')">
@@ -2213,6 +2211,14 @@
         }
 
         // --- Reactions Functionality ---
+        // Same format as the feed: reactions[uid] = { type, username, timestamp }
+        function countReactions(reactions) {
+            const counts = { like: 0, love: 0, laugh: 0 };
+            Object.values(reactions || {}).forEach(r => {
+                if (r && r.type in counts) counts[r.type]++;
+            });
+            return counts;
+        }
         
         window.toggleReaction = async function(postId, reactionType) {
             const user = firebase.auth().currentUser;
@@ -2232,43 +2238,35 @@
         
                     const postData = postDoc.data();
                     
-                    // Initialize structures if they don't exist in the document yet
-                    let reactions = postData.reactions || { like: 0, heart: 0, laugh: 0 };
-                    let userReactions = postData.userReactions || {}; 
-                    
-                    // Check what the user has currently reacted with (if anything)
-                    const currentReaction = userReactions[user.uid];
-        
-                    if (currentReaction === reactionType) {
-                        // 1. User clicked the same reaction again: Remove it (Toggle OFF)
-                        reactions[reactionType] = Math.max(0, (reactions[reactionType] || 1) - 1);
-                        delete userReactions[user.uid];
+                    const reactions = postData.reactions || {};
+
+                    // This page used to store totals next to people's reactions
+                    ['like', 'heart', 'laugh'].forEach(key => {
+                        if (typeof reactions[key] === 'number') delete reactions[key];
+                    });
+
+                    if (reactions[user.uid]?.type === reactionType) {
+                        delete reactions[user.uid];
                     } else {
-                        // 2. User clicked a different reaction or is reacting for the first time
-                        if (currentReaction) {
-                            // Decrease the count of their previous reaction
-                            reactions[currentReaction] = Math.max(0, (reactions[currentReaction] || 1) - 1);
-                        }
-                        // Increase the new reaction count
-                        reactions[reactionType] = (reactions[reactionType] || 0) + 1;
-                        // Save the user's new reaction
-                        userReactions[user.uid] = reactionType;
+                        reactions[user.uid] = {
+                            type: reactionType,
+                            timestamp: firebase.firestore.FieldValue.serverTimestamp(),
+                            username: user.displayName || "Unknown User"
+                        };
                     }
         
                     // Push updates to Firestore
-                    transaction.update(postRef, {
-                        reactions: reactions,
-                        userReactions: userReactions
-                    });
+                    transaction.update(postRef, { reactions });
         
                     // Update the UI immediately after the transaction succeeds
                     const likeSpan = document.getElementById(`like-count-${postId}`);
                     const heartSpan = document.getElementById(`heart-count-${postId}`);
                     const laughSpan = document.getElementById(`laugh-count-${postId}`);
                     
-                    if (likeSpan) likeSpan.textContent = reactions.like || 0;
-                    if (heartSpan) heartSpan.textContent = reactions.heart || 0;
-                    if (laughSpan) laughSpan.textContent = reactions.laugh || 0;
+                    const counts = countReactions(reactions);
+                    if (likeSpan) likeSpan.textContent = counts.like;
+                    if (heartSpan) heartSpan.textContent = counts.love;
+                    if (laughSpan) laughSpan.textContent = counts.laugh;
                 });
         
             } catch (error) {
