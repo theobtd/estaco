@@ -36,3 +36,18 @@ function sanitizeHtml(html) {
 
   return rebuild(doc.body);
 }
+
+// Stops comment boxes at 250 characters while typing or pasting. Text still being
+// composed (Korean, Chinese...) is checked once it is complete.
+function limitCommentLength(event) {
+  const input = event.target;
+  if (!input.classList?.contains('comment-input') || event.isComposing) return;
+  if (input.textContent.length <= 250) return;
+  input.textContent = input.textContent.slice(0, 250);
+  const selection = window.getSelection();
+  selection.selectAllChildren(input);
+  selection.collapseToEnd();
+  alert('Comment must be 250 characters or less.');
+}
+document.addEventListener('input', limitCommentLength);
+document.addEventListener('compositionend', limitCommentLength);

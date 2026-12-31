@@ -3305,16 +3305,6 @@
         return (window.innerHeight + window.scrollY) >= document.body.offsetHeight - 200;
     }
 
-    document.querySelectorAll('.comment-input').forEach(input => {
-      input.addEventListener('input', function() {
-        const text = this.textContent || this.innerText;
-        if (text.length > 250) {
-          this.textContent = text.substring(0, 250);
-          alert("Comment must be 250 characters or less.");
-        }
-      });
-    });
-
     function extractTaggedUserUids(content) {
       const tempDiv = document.createElement('div');
       tempDiv.innerHTML = sanitizeHtml(content);
