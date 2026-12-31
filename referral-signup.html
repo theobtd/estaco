@@ -92,9 +92,6 @@
   
   <div id="referral-banner">
     <span id="welcome-msg" data-i18n="Join your friend on Estaco!" data-referrer-name="your friend">Join your friend on Estaco!</span>
-    <p style="font-size: 10px; color: var(--estaco-text-light); margin-top: 8px;">
-      <span data-i18n="Inviter ID">Inviter ID</span>: <span id="debug-referrer-uid">None</span>
-    </p>
   </div>
 
   <div id="signup-form">
@@ -213,7 +210,6 @@
     
           document.getElementById('welcome-msg').textContent = 
             translations[userLanguage]["Join your friend on Estaco!"].replace("your friend", referrerName);
-          document.getElementById('debug-referrer-uid').textContent = referrerUid;
         }
       } catch (error) {
         console.error("Error identifying referrer:", error);
@@ -245,7 +241,6 @@
         "Invalid referral link.": "Invalid referral link.",
         "Join your friend on Estaco!": "Join your friend on Estaco!",
         "Join {name} on Estaco!": "Join {name} on Estaco!",
-        "Inviter ID": "Inviter ID",
         "Choose your username": "Choose your username",
         "Email": "Email",
         "Confirm Email": "Confirm Email",
@@ -278,7 +273,6 @@
         "Invalid referral link.": "Lien de parrainage invalide.",
         "Join your friend on Estaco!": "Rejoignez votre ami sur Estaco !",
         "Join {name} on Estaco!": "Rejoignez {name} sur Estaco !",
-        "Inviter ID": "ID de l'invitant",
         "Choose your username": "Choisissez votre nom d'utilisateur",
         "Email": "E-mail",
         "Confirm Email": "Confirmer l'e-mail",
@@ -311,7 +305,6 @@
         "Invalid referral link.": "유효하지 않은 추천 링크입니다.",
         "Join your friend on Estaco!": "Estaco에서 친구와 함께하세요!",
         "Join {name} on Estaco!": "Estaco에서 {name}님과 함께하세요!",
-        "Inviter ID": "초대자 ID",
         "Choose your username": "사용자 이름을 선택하세요",
         "Email": "이메일",
         "Confirm Email": "이메일 확인",
@@ -344,7 +337,6 @@
         "Invalid referral link.": "Ugyldig vervelenke.",
         "Join your friend on Estaco!": "Bli med vennen din på Estaco!",
         "Join {name} on Estaco!": "Bli med {name} på Estaco!",
-        "Inviter ID": "Inviterings-ID",
         "Choose your username": "Velg ditt brukernavn",
         "Username cannot contain spaces.": "Brukernavn kan ikke inneholde mellomrom.",
         "You must accept the terms of use to proceed.": "Du må godta bruksvilkårene for å fortsette.",
@@ -373,7 +365,6 @@
         "Invalid referral link.": "无效的邀请链接。",
         "Join your friend on Estaco!": "在 Estaco 上加入你的好友！",
         "Join {name} on Estaco!": "在 Estaco 上加入 {name}！",
-        "Inviter ID": "邀请人 ID",
         "Choose your username": "选择你的用户名",
         "Username cannot contain spaces.": "用户名不能包含空格。",
         "You must accept the terms of use to proceed.": "你必须接受使用条款才能继续。",
@@ -402,7 +393,6 @@
         "Invalid referral link.": "無效嘅推薦連結。",
         "Join your friend on Estaco!": "同你朋友一齊加入 Estaco 啦！",
         "Join {name} on Estaco!": "同 {name} 一齊加入 Estaco 啦！",
-        "Inviter ID": "邀請人 ID",
         "Choose your username": "選擇你嘅用戶名稱",
         "Username cannot contain spaces.": "用戶名稱唔可以包含空格。",
         "You must accept the terms of use to proceed.": "你必須接受使用條款先可以繼續。",
