@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const assert = require('node:assert');
 const { test, before, beforeEach, after } = require('node:test');
 const { initializeTestEnvironment } = require('@firebase/rules-unit-testing');
-const { doc, getDoc, setDoc, getDocs, collection } = require('firebase/firestore');
+const { doc, getDoc, setDoc, getDocs, deleteDoc, collection } = require('firebase/firestore');
 
 const PROJECT = 'demo-estaco-worker';
 const realFetch = global.fetch;
@@ -107,6 +107,17 @@ test('a post for selected friends ignores strangers and records who may read it'
 test('tagged people must be friends with each other', async () => {
   assert.strictEqual((await publish('alice', { taggedUserUids: ['bob', 'carol'] })).status, 200);
   assert.strictEqual((await publish('alice', { taggedUserUids: ['bob', 'dan'] })).error, 'tagged-not-friends');
+});
+
+test('being tagged in a post raises the badge, for tagged people only', async () => {
+  await seed('users/bob', { name: 'bob', language: 'French', NotificationsCounter: 2 });
+  await admin((db) => deleteDoc(doc(db, 'users/carol'))); // a missing profile must not block bob's
+  const { status } = await publish('alice', { taggedUserUids: ['bob', 'carol'] });
+  assert.strictEqual(status, 200);
+  assert.deepStrictEqual(await read('users/bob'), { name: 'bob', language: 'French', NotificationsCounter: 3 });
+  assert.strictEqual((await all('users/bob/notifications')).length, 1);
+  assert.strictEqual(await read('users/carol'), undefined);
+  assert.strictEqual((await read('users/dan')).NotificationsCounter, 0);
 });
 
 test('photos and videos are uploaded into the author\'s own folder', async () => {
