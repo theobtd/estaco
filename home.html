@@ -953,6 +953,7 @@
   </style>
 <script src="safe.js"></script>
 <script src="friends.js"></script>
+<script src="tagging.js"></script>
 </head>
 <body>
  <div id="top-nav-bar">
@@ -1645,71 +1646,10 @@
       }
     });
 
-    // Global variables for the dropdown
-    let currentInputElement = null;
-    let currentAtPosition = -1;
-    let currentQuery = "";
-    
-    let currentAtNode = null;
+    // Shows a tagged friend above the comment box
+    function addCommentTag(commentInput, username, uid) {
+      const tagPreview = document.getElementById(`tag-preview-${commentInput.getAttribute('data-post-id')}`);
 
-    // Function to show the dropdown with friends
-    async function showUserTagDropdown(inputElement, query, atPos) {
-      currentInputElement = inputElement;
-      currentAtPosition = atPos;
-      // Remember the text holding the "@": tapping the list can move the cursor
-      const caret = window.getSelection();
-      currentAtNode = caret.rangeCount ? caret.getRangeAt(0).startContainer : null;
-      currentQuery = query;
-    
-      const dropdown = document.getElementById('user-tag-dropdown');
-      dropdown.innerHTML = '';
-    
-      const user = auth.currentUser;
-      if (!user) return;
-    
-      // Fetch the user's friends from Firestore
-      const friendsDoc = await db.collection('friends').doc(user.uid).get();
-      if (!friendsDoc.exists) return;
-    
-      const friends = friendsDoc.data()?.friends || [];
-      const filteredFriends = friends.filter(friend =>
-        friend.name.toLowerCase().includes(query.toLowerCase())
-      );
-    
-      // Add each friend to the dropdown
-      filteredFriends.forEach(friend => {
-        const item = document.createElement('div');
-        item.className = 'user-tag-item';
-        item.textContent = friend.name;
-        item.dataset.uid = friend.uid;
-        item.addEventListener('click', () => {
-          insertTaggedUser(currentInputElement, friend.name, currentAtPosition, friend.uid);
-          hideUserTagDropdown();
-        });
-        dropdown.appendChild(item);
-      });
-    
-      // Position the dropdown below the input
-      const rect = inputElement.getBoundingClientRect();
-      dropdown.style.display = 'block';
-      dropdown.style.top = `${rect.bottom + window.scrollY}px`;
-      dropdown.style.left = `${rect.left + window.scrollX}px`;
-    }
-    
-    // Function to hide the dropdown
-    function hideUserTagDropdown() {
-      document.getElementById('user-tag-dropdown').style.display = 'none';
-    }
-    
-    // Function to insert the selected user into the input (UPDATED)
-    function insertTaggedUser(inputElement, username, atPos, uid) {
-      const postId = inputElement.getAttribute('data-post-id');
-      if (!postId) {
-        insertInlineTag(inputElement, username, uid);
-        return;
-      }
-      const tagPreview = document.getElementById(`tag-preview-${postId}`);
-    
       // Check if the tag already exists
       const existingTag = tagPreview.querySelector(`.tag-validated[data-uid="${uid}"]`);
       if (!existingTag) {
@@ -1739,136 +1679,35 @@
         // Show the tag preview if it was hidden
         tagPreview.style.display = 'flex';
       }
-    
-      // Remove the "@" and any text after it from the input
-      const selection = window.getSelection();
-      const range = selection.getRangeAt(0);
-    
-      // Get all text nodes in the input
-      const textNodes = [];
-      const walker = document.createTreeWalker(
-        inputElement,
-        NodeFilter.SHOW_TEXT,
-        null,
-        false
-      );
-    
-      let node;
-      while (node = walker.nextNode()) {
-        textNodes.push(node);
-      }
-    
-      // Find the text node containing the "@"
-      let targetNode = null;
-      let atIndex = -1;
-    
-      for (const textNode of textNodes) {
-        const text = textNode.textContent;
-        const index = text.lastIndexOf('@');
-    
-        if (index !== -1) {
-          targetNode = textNode;
-          atIndex = index;
-          break;
-        }
-      }
-    
-      if (targetNode && atIndex !== -1) {
-        const text = targetNode.textContent;
-        const beforeAt = text.substring(0, atIndex);
-        const afterAt = text.substring(atIndex + 1);
-    
-        // Remove the "@" and any text after it
-        targetNode.textContent = beforeAt;
-    
-        // Move the cursor to where the "@" was
-        const newRange = document.createRange();
-        newRange.setStart(targetNode, beforeAt.length);
-        newRange.collapse(true);
-        selection.removeAllRanges();
-        selection.addRange(newRange);
-      }
-    
-      // Hide the dropdown
-      hideUserTagDropdown();
     }
-    
-    // Replaces the "@..." being typed with the friend's name, as a single block
-    function insertInlineTag(inputElement, username, uid) {
-      const node = currentAtNode;
-      if (!node || node.nodeType !== Node.TEXT_NODE || !inputElement.contains(node)) return;
-      const at = node.textContent.lastIndexOf('@');
-      if (at === -1) return;
 
+    // In a post, the tag goes into the text itself
+    function insertInlineTag(username, uid, range) {
       const tag = document.createElement('span');
       tag.className = 'tag-validated';
       tag.dataset.uid = uid;
       tag.contentEditable = 'false'; // one backspace removes the whole tag
       tag.textContent = `@${username}`;
+      const space = document.createTextNode('\u00a0');
+      range.insertNode(space);
+      range.insertNode(tag);
 
-      const rest = node.splitText(at);
-      rest.textContent = '\u00a0';
-      node.parentNode.insertBefore(tag, rest);
-
-      inputElement.focus();
-      const range = document.createRange();
-      range.setStart(rest, 1);
-      range.collapse(true);
       const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
+      selection.collapse(space, 1);
     }
 
-    // Listen for @ in the post-content div
-    postContent.addEventListener('input', (e) => {
-      const selection = window.getSelection();
-      const range = selection.getRangeAt(0);
-      const text = range.startContainer.textContent;
-      const cursorPos = range.startOffset;
-    
-      // Check if the character before the cursor is @ and not part of a tag
-      if (cursorPos > 0 && text[cursorPos - 1] === '@') {
-        const node = range.startContainer;
-        let isInsideTag = false;
-    
-        // Check if the @ is inside a tag
-        let currentNode = node;
-        while (currentNode && currentNode !== postContent) {
-          if (currentNode.classList && currentNode.classList.contains('tag-validated')) {
-            isInsideTag = true;
-            break;
-          }
-          currentNode = currentNode.parentNode;
-        }
-    
-        if (!isInsideTag) {
-          const lastAtPos = cursorPos - 1;
-          const query = text.substring(lastAtPos + 1, cursorPos).trim();
-          showUserTagDropdown(e.target, query, lastAtPos);
-        } else {
-          hideUserTagDropdown();
-        }
-      } else {
-        hideUserTagDropdown();
-      }
+    setUpTagging({
+      inputs: '#post-content, .comment-input',
+      loadFriends: async () => {
+        const friendsDoc = await db.collection('friends').doc(auth.currentUser.uid).get();
+        return friendsDoc.data()?.friends || [];
+      },
+      onPick: (input, friend, range) => {
+        if (input === postContent) insertInlineTag(friend.name, friend.uid, range);
+        else addCommentTag(input, friend.name, friend.uid);
+      },
     });
-    
-    // Listen for clicks inside the post-content div
-    postContent.addEventListener('click', (e) => {
-      const selection = window.getSelection();
-      const range = selection.getRangeAt(0);
-      const text = range.startContainer.textContent;
-      const cursorPos = range.startOffset;
-      const lastAtPos = text.lastIndexOf('@', cursorPos - 1);
-    
-      if (lastAtPos !== -1 && cursorPos > lastAtPos) {
-        const query = text.substring(lastAtPos + 1, cursorPos).trim();
-        showUserTagDropdown(e.target, query, lastAtPos);
-      } else {
-        hideUserTagDropdown();
-      }
-    });
-    
+
     // Listen for keypresses to detect backspace/delete
     postContent.addEventListener('keydown', (e) => {
       if (e.key === 'Backspace' || e.key === 'Delete') {
@@ -1905,71 +1744,6 @@
           newSelection.removeAllRanges();
           newSelection.addRange(newRange);
         }
-      }
-    });
-
-    // Listen for @ in all comment inputs (event delegation)
-    document.getElementById('feed').addEventListener('input', (e) => {
-      if (e.target.classList.contains('comment-input')) {
-        const commentInput = e.target;
-        const selection = window.getSelection();
-        if (selection.rangeCount === 0) return;
-        const range = selection.getRangeAt(0);
-        const text = commentInput.textContent;
-        const cursorPos = range.startOffset;
-    
-        // Check if the character before the cursor is @ and not part of a tag
-        if (cursorPos > 0 && text[cursorPos - 1] === '@') {
-          const node = range.startContainer;
-          let isInsideTag = false;
-    
-          // Check if the @ is inside a tag
-          let currentNode = node;
-          while (currentNode && currentNode !== commentInput) {
-            if (currentNode.classList && currentNode.classList.contains('tag-validated')) {
-              isInsideTag = true;
-              break;
-            }
-            currentNode = currentNode.parentNode;
-          }
-    
-          if (!isInsideTag) {
-            const lastAtPos = cursorPos - 1;
-            const query = text.substring(lastAtPos + 1, cursorPos).trim();
-            showUserTagDropdown(commentInput, query, lastAtPos);
-          } else {
-            hideUserTagDropdown();
-          }
-        } else {
-          hideUserTagDropdown();
-        }
-      }
-    });
-    
-    // Listen for clicks inside all comment inputs (event delegation)
-    document.getElementById('feed').addEventListener('click', (e) => {
-      if (e.target.classList.contains('comment-input')) {
-        const commentInput = e.target;
-        const selection = window.getSelection();
-        if (selection.rangeCount === 0) return;
-        const range = selection.getRangeAt(0);
-        const text = commentInput.textContent;
-        const cursorPos = range.startOffset;
-        const lastAtPos = text.lastIndexOf('@', cursorPos - 1);
-    
-        if (lastAtPos !== -1 && cursorPos > lastAtPos) {
-          const query = text.substring(lastAtPos + 1, cursorPos).trim();
-          showUserTagDropdown(commentInput, query, lastAtPos);
-        } else {
-          hideUserTagDropdown();
-        }
-      }
-    });
-    
-    // Hide dropdown when clicking outside
-    document.addEventListener('click', (e) => {
-      if (!e.target.matches('#post-content, .comment-input, .user-tag-item')) {
-        hideUserTagDropdown();
       }
     });
 
