@@ -1017,6 +1017,7 @@
   <div class="feed-container">
     <div id="feed">
     </div>
+    <div id="feed-status" style="text-align: center; padding: 15px; font-size: 14px; color: #666;"></div>
   </div>
   
   <div id="bottom-nav-bar">
@@ -1163,6 +1164,9 @@
     });
 
     const db = firebase.firestore();
+    // Safari's engine can stop delivering data on the SDK's default streaming
+    // connection, without any error. Long polling asks again each time instead.
+    db.settings({ experimentalForceLongPolling: true, merge: true });
     const storage = firebase.storage();
     const functions = firebase.functions();
 
@@ -1265,6 +1269,7 @@
         "Notifications": "Notifications",
         "No posts yet. Create one!": "Aucune publication pour l'instant. Créez-en une !",
         "No more posts to load.": "Plus de publications à charger.",
+        "Could not load more posts. Tap to try again.": "Impossible de charger plus de publications. Touchez pour réessayer.",
         "User reported successfully.": "Utilisateur signalé avec succès.",
         "Failed to report user. Please try again.": "Échec du signalement. Veuillez réessayer.",
         "You must be logged in to report a user.": "Vous devez être connecté pour signaler un utilisateur.",
@@ -1317,6 +1322,7 @@
         "Notifications": "알림",
         "No posts yet. Create one!": "아직 게시물이 없습니다. 하나 만들어 보세요!",
         "No more posts to load.": "더 이상 불러올 게시물이 없습니다.",
+        "Could not load more posts. Tap to try again.": "게시물을 더 불러오지 못했습니다. 탭하여 다시 시도하세요.",
         "User reported successfully.": "사용자 신고가 완료되었습니다.",
         "Failed to report user. Please try again.": "사용자 신고에 실패했습니다. 다시 시도해 주세요.",
         "You must be logged in to report a user.": "사용자를 신고하려면 로그인해야 합니다.",
@@ -1369,6 +1375,7 @@
         "Notifications": "Varsler",
         "No posts yet. Create one!": "Ingen innlegg ennå. Opprett ett!",
         "No more posts to load.": "Ingen flere innlegg å laste inn.",
+        "Could not load more posts. Tap to try again.": "Kunne ikke laste flere innlegg. Trykk for å prøve igjen.",
         "User reported successfully.": "Brukeren er rapportert.",
         "Failed to report user. Please try again.": "Kunne ikke rapportere brukeren. Vennligst prøv igjen.",
         "You must be logged in to report a user.": "Du må være innlogget for å rapportere en bruker.",
@@ -1421,6 +1428,7 @@
         "Notifications": "通知",
         "No posts yet. Create one!": "暂无动态。快来发布一条吧！",
         "No more posts to load.": "没有更多动态了。",
+        "Could not load more posts. Tap to try again.": "无法加载更多动态。点按重试。",
         "User reported successfully.": "用户举报成功。",
         "Failed to report user. Please try again.": "举报用户失败。请重试。",
         "You must be logged in to report a user.": "你必须登录后才能举报用户。",
@@ -1473,6 +1481,7 @@
         "Notifications": "通知",
         "No posts yet. Create one!": "暫時未有帖文。即刻寫一個啦！",
         "No more posts to load.": "冇更多帖文可以載入。",
+        "Could not load more posts. Tap to try again.": "載入唔到更多帖文。撳一下再試。",
         "User reported successfully.": "成功舉報用戶。",
         "Failed to report user. Please try again.": "舉報用戶失敗。請再試過。",
         "You must be logged in to report a user.": "你必須先登入先可以舉報用戶。",
@@ -2064,87 +2073,109 @@
 
 
     // ---------- Feed loading ----------
-    // Posts load in small batches whenever less than one screen is left below.
-    // That is checked again on every scroll and after every batch, so a missed
-    // event or a failed request can never leave the feed stuck.
+    // One post first, so that something shows quickly, then three at a time
+    // whenever less than one screen is left below. That is checked again on
+    // every scroll and after every batch.
     const postLimit = 3;
-    const LOAD_TIMEOUT_MS = 15000;
     let lastVisiblePost = null; // last feed entry already shown
     let hasMorePosts = true;
     let feedVersion = 0;        // goes up when the feed is reset
     let feedFailures = 0;       // in a row
     let feedRetryTimer = null;
+    const feedStatus = document.getElementById('feed-status');
 
     function needsMorePosts() {
       return hasMorePosts && feed.getBoundingClientRect().bottom < window.innerHeight * 2;
     }
 
     async function loadPosts() {
-      if (isLoading || feedRetryTimer || !auth.currentUser) return;
+      if (isLoading || feedRetryTimer || !auth.currentUser || !needsMorePosts()) return;
       isLoading = true;
       const version = feedVersion;
       try {
         while (needsMorePosts() && version === feedVersion) {
-          const batch = await withTimeout(fetchFeedBatch(auth.currentUser.uid, lastVisiblePost));
+          if (!feedFailures) feedStatus.innerHTML = '<div class="spinner"></div>';
+          const limit = lastVisiblePost ? postLimit : 1;
+          // A bit more patient each time, for slow networks
+          const patience = Math.min(5000 * (feedFailures + 1), 30000);
+          const batch = await withTimeout(fetchFeedBatch(auth.currentUser.uid, lastVisiblePost, limit), patience);
           if (version !== feedVersion) break; // reset in the meantime
 
           renderPosts(batch.posts);
           // Only move on once the batch is on the page
           if (batch.last) lastVisiblePost = batch.last;
           else showEndOfFeed();
-
-          if (feedFailures >= 3) errorMessage.textContent = '';
           feedFailures = 0;
         }
+        feedStatus.textContent = '';
       } catch (error) {
         console.error("Error loading feed:", error);
         feedFailures++;
-        if (feedFailures === 3) errorMessage.textContent = "Error loading feed. Please try again.";
-        // Try again by itself: after 1s, 2s, 4s... up to 30s
-        feedRetryTimer = setTimeout(() => {
-          feedRetryTimer = null;
-          loadPosts();
-        }, Math.min(1000 * 2 ** (feedFailures - 1), 30000));
+        const message = "Could not load more posts. Tap to try again.";
+        feedStatus.textContent = `${translations[userLanguage]?.[message] || message} (${error.code || error.message})`;
+        await reconnect();
+        // Try again by itself: at once, then after 2s, 4s... up to 30s
+        feedRetryTimer = setTimeout(retryFeedNow, feedFailures === 1 ? 0 : Math.min(1000 * 2 ** (feedFailures - 1), 30000));
       } finally {
         isLoading = false;
       }
-      if (version !== feedVersion) loadPosts();
+      if (version !== feedVersion) retryFeedNow();
     }
 
-    function withTimeout(promise) {
+    // Retrying on a connection that went silent is useless: open a new one
+    async function reconnect() {
+      try {
+        await db.disableNetwork();
+        await db.enableNetwork();
+      } catch (error) {
+        console.warn('Could not reconnect:', error);
+      }
+    }
+
+    function withTimeout(promise, ms) {
       let timer;
       const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Feed request timed out')), LOAD_TIMEOUT_MS);
+        timer = setTimeout(() => reject(new Error('timeout')), ms);
       });
       return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
     }
 
     // Reads the next entries of my feed, then the posts themselves
-    async function fetchFeedBatch(uid, after) {
+    async function fetchFeedBatch(uid, after, limit) {
       let query = db.collection(`users/${uid}/feed`).orderBy('postTimestamp', 'desc');
       if (after) query = query.startAfter(after);
-      const entries = await query.limit(postLimit).get();
+      const entries = await query.limit(limit).get();
 
       if (entries.empty) {
         // Offline, Firestore answers "nothing" instead of failing
-        if (entries.metadata.fromCache) throw new Error('Offline');
+        if (entries.metadata.fromCache) throw new Error('offline');
         return { posts: [], last: null };
       }
-
-      const posts = await Promise.all(entries.docs.map(async (entry) => {
-        const { postId, postTimestamp, CommentsCounter } = entry.data();
-        // One that we are no longer allowed to read (e.g. after an unfriend or
-        // block) is skipped without breaking the others
-        const doc = await db.collection('posts').doc(postId).get().catch((error) => {
-          if (error.code === 'permission-denied') return null;
-          throw error;
-        });
-        if (!doc || !doc.exists) return null;
-        const post = { ...doc.data(), id: doc.id, postTimestamp, CommentsCounter: CommentsCounter || 0 };
-        post.profilePictureHTML = await getCommentAuthorPicture(post.authorId, post.authorName);
-        return post;
-      }));
+      const posts = await Promise.all(entries.docs.map(fetchFeedPost));
       return { posts: posts.filter(Boolean), last: entries.docs[entries.docs.length - 1] };
+    }
+
+    // One post of the feed, or null if it cannot be shown
+    async function fetchFeedPost(entry) {
+      try {
+        const { postId, postTimestamp, CommentsCounter } = entry.data();
+        const doc = await db.collection('posts').doc(postId || entry.id).get();
+        if (!doc.exists) return null; // deleted
+        return { ...doc.data(), id: doc.id, postTimestamp, CommentsCounter: CommentsCounter || 0 };
+      } catch (error) {
+        // Connection problems: the whole batch is tried again
+        if (['unavailable', 'deadline-exceeded', 'cancelled', 'internal', 'unknown', 'unauthenticated', 'resource-exhausted'].includes(error.code)) throw error;
+        // No longer allowed to read it (e.g. after an unfriend), or odd data
+        if (error.code !== 'permission-denied') console.error(`Skipped post ${entry.id}:`, error);
+        return null;
+      }
+    }
+
+    // Each author's picture is only read once per visit
+    const authorPictures = new Map();
+    function feedAuthorPicture({ authorId, authorName }) {
+      if (!authorPictures.has(authorId)) authorPictures.set(authorId, getCommentAuthorPicture(authorId, authorName));
+      return authorPictures.get(authorId);
     }
 
     function showEndOfFeed() {
@@ -2174,8 +2205,16 @@
     document.addEventListener('scroll', loadPosts, { capture: true, passive: true });
     window.addEventListener('resize', loadPosts);
     window.addEventListener('online', retryFeedNow);
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) retryFeedNow(); // back from another app
+    feedStatus.addEventListener('click', retryFeedNow);
+    let hiddenSince = 0;
+    document.addEventListener('visibilitychange', async () => {
+      if (document.hidden) {
+        hiddenSince = Date.now();
+        return;
+      }
+      // The phone cuts connections of apps left in the background
+      if (Date.now() - hiddenSince > 10000) await reconnect();
+      retryFeedNow();
     });
 
     // Function to render posts
@@ -2194,7 +2233,8 @@
     function renderPost(post) {
         if (document.querySelector(`.post[data-post-id="${post.id}"]`)) return; // already shown
     
-        const profilePictureHTML = post.profilePictureHTML;
+        // Initials first: the post does not wait for its author's picture
+        const profilePictureHTML = `<span class="feed-author-picture">${getInitialsFallback(post.authorName || "Unknown User")}</span>`;
     
         // Process post content for @username tags
         let processedContent = sanitizeHtml(post.content);
@@ -2299,6 +2339,8 @@
       `;
     
         feed.insertAdjacentHTML('beforeend', postHTML);
+        const picture = feed.lastElementChild.querySelector('.feed-author-picture');
+        feedAuthorPicture(post).then((html) => { picture.innerHTML = html; });
     }
     
     function getInitialsFallback(name) {
