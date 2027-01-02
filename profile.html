@@ -32,6 +32,15 @@
           line-height: 1.5;
         }
 
+        .spinner {
+          border: 4px solid rgba(0, 0, 0, 0.1);
+          border-top: 4px solid var(--estaco-primary);
+          border-radius: 50%;
+          width: 30px;
+          height: 30px;
+          animation: spin 1s linear infinite;
+          margin: 0 auto;
+        }
         html, body {
           overflow-x: hidden;
           width: 100%;
@@ -752,6 +761,7 @@
 <script src="safe.js"></script>
 <script src="friends.js"></script>
 <script src="firestore.js"></script>
+<script src="infinite-scroll.js"></script>
 </head>
 <body>
       <!-- Top Navigation Bar (optional, for consistency with home page) -->
@@ -860,12 +870,7 @@
           <div id="user-own-posts-feed">
             <!-- User posts will load here -->
           </div>
-          <div id="load-more-container" style="text-align: center; margin: 20px 0; display: none;">
-            <button id="load-more-own-posts-button" class="post-button" data-i18n="Load More">Load More</button>
-          </div>
-          <div id="own-posts-loading" style="display: none; text-align: center; margin: 10px 0;">
-            <div class="spinner"></div>
-          </div>
+          <div id="own-posts-status" style="text-align: center; padding: 15px; font-size: 14px; color: #666;"></div>
         </div>
     </div>
     
@@ -1659,10 +1664,6 @@
 
         // Display user information
         auth.onAuthStateChanged((user) => {
-          let lastVisibleOwnPost = null;
-          let hasMoreOwnPosts = true;
-          let isLoading = false;
-            
           if (user) {
             document.getElementById('user-name').textContent = user.displayName || "No name set";
             document.getElementById('user-email').textContent = user.email;
@@ -1713,70 +1714,37 @@
             initializeUserOwnPosts(user.uid);
           }
             
-            // Call this inside your auth state change block after the rest of the profile loads:
-            async function initializeUserOwnPosts(userId) {
-              // Load the first batch of 3 posts last
-              await loadUserOwnPosts(userId);
-            
-              document.getElementById('load-more-own-posts-button').addEventListener('click', () => {
-                loadUserOwnPosts(userId);
+            function initializeUserOwnPosts(userId) {
+              infiniteScroll({
+                list: document.getElementById('user-own-posts-feed'),
+                status: document.getElementById('own-posts-status'),
+                loadBatch: (after, limit) => loadUserOwnPosts(userId, after, limit),
+                t: (key) => translations[userLanguage]?.[key] || key,
+                emptyKey: 'No posts yet. Create one!',
+                endKey: 'No more posts to load.',
+                failureKey: 'Could not load more posts. Tap to try again.',
               });
             }
             
-            async function loadUserOwnPosts(userId) {
-              const loadingIndicator = document.getElementById('own-posts-loading');
-              const loadMoreContainer = document.getElementById('load-more-container');
-              
-              if (isLoading || !hasMoreOwnPosts) return;
-              isLoading = true;
-              loadingIndicator.style.display = 'block';
+            // Adds my next posts to the page and returns their documents
+            async function loadUserOwnPosts(userId, after, limit) {
+              let query = db.collection(`users/${userId}/OwnPosts`).orderBy('postTimestamp', 'desc');
+              if (after) query = query.startAfter(after);
+              const snapshot = await query.limit(limit).get();
             
-              try {
-                let query = db.collection(`users/${userId}/OwnPosts`)
-                              .orderBy('postTimestamp', 'desc')
-                              .limit(3);
-            
-                if (lastVisibleOwnPost) {
-                  query = query.startAfter(lastVisibleOwnPost);
-                }
-            
-                const snapshot = await query.get();
-                loadingIndicator.style.display = 'none';
-            
-                if (snapshot.empty) {
-                  hasMoreOwnPosts = false;
-                  loadMoreContainer.style.display = 'none';
-                  const feedEl = document.getElementById('user-own-posts-feed');
-                  if (!feedEl.querySelector('.post')) {
-                    feedEl.innerHTML = `<p data-i18n="No posts yet. Create one!">No posts yet. Create one!</p>`;
-                  }
-                  isLoading = false;
-                  return;
-                }
-            
-                lastVisibleOwnPost = snapshot.docs[snapshot.docs.length - 1];
-            
-                // Fetch them all at once, and show each as soon as those before it are ready
-                const ownPosts = snapshot.docs.map((doc) => fetchOwnPost(doc.data().postId || doc.id));
-                for (const ownPost of ownPosts) {
-                  const post = await ownPost;
+              // Fetch them all at once, and show each as soon as those before it are ready
+              const ownPosts = snapshot.docs.map((doc) => fetchOwnPost(doc.data().postId || doc.id));
+              ownPosts.forEach((ownPost) => ownPost.catch(() => {})); // errors are handled below
+              for (const ownPost of ownPosts) {
+                const post = await ownPost;
+                try {
                   if (post) renderOwnPostCard(post);
+                } catch (error) {
+                  // One broken post must not stop the rest
+                  console.error(`Could not show post ${post.id}:`, error);
                 }
-            
-                // Check if there might be more posts to load
-                if (snapshot.docs.length < 3) {
-                  hasMoreOwnPosts = false;
-                  loadMoreContainer.style.display = 'none';
-                } else {
-                  loadMoreContainer.style.display = 'block';
-                }
-            
-              } catch (error) {
-                console.error("Error loading user's own posts:", error);
-                loadingIndicator.style.display = 'none';
-              } finally {
-                isLoading = false;
               }
+              return snapshot.docs;
             }
             
             // A post with its author's picture and comment count, or null
@@ -1796,6 +1764,7 @@
                 ]);
                 return { ...post, picture, commentCount };
               } catch (error) {
+                if (isConnectionError(error)) throw error;
                 console.error("Error fetching own post:", error);
                 return null;
               }
@@ -2349,6 +2318,9 @@
               // ... rest of your translations
           },
           French: {
+            "No posts yet. Create one!": "Aucune publication pour l'instant. Créez-en une !",
+            "No more posts to load.": "Plus de publications à charger.",
+            "Could not load more posts. Tap to try again.": "Impossible de charger plus de publications. Touchez pour réessayer.",
             "How to Install the App": "Comment installer l'application",
             "Android": "Android :",
             "Android step 1": "Appuyez sur les trois points (⋮) dans le coin supérieur droit de votre navigateur.",
@@ -2420,6 +2392,9 @@
               // ... rest of your translations
           },
           Korean: {
+            "No posts yet. Create one!": "아직 게시물이 없습니다. 하나 만들어 보세요!",
+            "No more posts to load.": "더 이상 불러올 게시물이 없습니다.",
+            "Could not load more posts. Tap to try again.": "게시물을 더 불러오지 못했습니다. 탭하여 다시 시도하세요.",
             "How to Install the App": "앱 설치 방법",
             "Android": "안드로이드:",
             "Android step 1": "브라우저 오른쪽 상단 모서리에 있는 세 점(⋮)을 탭하세요.",
@@ -2491,6 +2466,9 @@
               // ... rest of your translations
           },
           Norwegian: {
+            "No posts yet. Create one!": "Ingen innlegg ennå. Opprett ett!",
+            "No more posts to load.": "Ingen flere innlegg å laste inn.",
+            "Could not load more posts. Tap to try again.": "Kunne ikke laste flere innlegg. Trykk for å prøve igjen.",
             "How to Install the App": "Hvordan installere appen",
             "Android": "Android:",
             "Android step 1": "Trykk på de tre prikkene (⋮) øverst i høyre hjørne av nettleseren din.",
@@ -2561,6 +2539,9 @@
             "Failed to delete link.": "Kunne ikke slette lenke.",
           },
           Mandarin: {
+            "No posts yet. Create one!": "暂无动态。快来发布一条吧！",
+            "No more posts to load.": "没有更多动态了。",
+            "Could not load more posts. Tap to try again.": "无法加载更多动态。点按重试。",
             "How to Install the App": "如何安装应用",
             "Android": "Android：",
             "Android step 1": "点击浏览器右上角的三个点 (⋮)。",
@@ -2631,6 +2612,9 @@
             "Failed to delete link.": "删除链接失败。"
           },
           Cantonese: {
+            "No posts yet. Create one!": "暫時未有帖文。即刻寫一個啦！",
+            "No more posts to load.": "冇更多帖文可以載入。",
+            "Could not load more posts. Tap to try again.": "載入唔到更多帖文。撳一下再試。",
             "How to Install the App": "點樣安裝呢個 App",
             "Android": "Android：",
             "Android step 1": "撳瀏覽器右上角嘅三個點 (⋮)。",

@@ -135,18 +135,6 @@
     .nav-button .label {
       font-size: 12px;
     }
-    #load-more {
-      display: block;
-      margin: 20px auto;
-      padding: 10px 20px;
-      background-color: var(--estaco-primary);
-      color: white;
-      border: none;
-      border-radius: 5px;
-      cursor: pointer;
-      font-family: 'Inter', sans-serif;
-      font-size: 14px;
-    }
     /* Detail Page (Slides in from the right) */
     .detail-page {
       position: fixed;
@@ -637,6 +625,7 @@
 <script src="safe.js"></script>
 <script src="friends.js"></script>
 <script src="firestore.js"></script>
+<script src="infinite-scroll.js"></script>
 <script src="tagging.js"></script>
 </head>
 <body>
@@ -648,7 +637,7 @@
     <div id="notifications">
       <h3 data-i18n="Your Notifications">Your Notifications</h3>
       <div id="notifications-list"></div>
-      <button id="load-more" style="display: none;" data-i18n="Load more">Load more</button>
+      <div id="notifications-status" style="text-align: center; padding: 15px; font-size: 14px; color: #666;"></div>
     </div>
   </div>
 
@@ -773,7 +762,6 @@
         "Notifications": "Notifications",
         "Your Notifications": "Your Notifications",
         "No notifications yet.": "No notifications yet.",
-        "Error loading notifications. Please try again.": "Error loading notifications. Please try again.",
         "Liked": "Liked",
         "Loved": "Loved",
         "Laughed at": "Laughed at",
@@ -783,7 +771,8 @@
         "tagged you in a comment": "tagged you in a comment",
         "sent you a friend request": "sent you a friend request",
         "Would you like to accept?": "Would you like to accept?",
-        "Load more": "Load more",
+        "No more notifications.": "No more notifications.",
+        "Could not load more notifications. Tap to try again.": "Could not load more notifications. Tap to try again.",
         "Feed": "Feed",
         "Profile": "Profile",
         "Please sign in and verify your email to access notifications.": "Please sign in and verify your email to access notifications.",
@@ -796,7 +785,6 @@
         "Notifications": "Notifications",
         "Your Notifications": "Vos notifications",
         "No notifications yet.": "Aucune notification pour l'instant.",
-        "Error loading notifications. Please try again.": "Erreur lors du chargement des notifications. Veuillez réessayer.",
         "Liked": "A aimé",
         "Loved": "A adoré",
         "Laughed at": "A ri à",
@@ -806,7 +794,8 @@
         "tagged you in a comment": "vous a mentionné dans un commentaire",
         "sent you a friend request": "vous a envoyé une demande d'ami",
         "Would you like to accept?": "Souhaitez-vous accepter ?",
-        "Load more": "Charger plus",
+        "No more notifications.": "Plus de notifications à charger.",
+        "Could not load more notifications. Tap to try again.": "Impossible de charger plus de notifications. Touchez pour réessayer.",
         "Feed": "Fil d'actualité",
         "Profile": "Profil",
         "Please sign in and verify your email to access notifications.": "Veuillez vous connecter et vérifier votre email pour accéder aux notifications.",
@@ -819,7 +808,6 @@
         "Notifications": "알림",
         "Your Notifications": "알림",
         "No notifications yet.": "아직 알림이 없습니다.",
-        "Error loading notifications. Please try again.": "알림을 불러오는 중 오류가 발생했습니다. 다시 시도해 주세요.",
         "Liked": "좋아요를 눌렀습니다",
         "Loved": "사랑해요를 눌렀습니다",
         "Laughed at": "웃음을 눌렀습니다",
@@ -829,7 +817,8 @@
         "tagged you in a comment": "댓글에서 당신을 태그했습니다",
         "sent you a friend request": "친구 요청을 보냈습니다",
         "Would you like to accept?": "수락하시겠습니까?",
-        "Load more": "더 보기",
+        "No more notifications.": "더 이상 불러올 알림이 없습니다.",
+        "Could not load more notifications. Tap to try again.": "알림을 더 불러오지 못했습니다. 탭하여 다시 시도하세요.",
         "Feed": "피드",
         "Profile": "프로필",
         "Please sign in and verify your email to access notifications.": "알림에 접근하려면 로그인하고 이메일을 인증해 주세요.",
@@ -842,7 +831,6 @@
         "Notifications": "Varsler",
         "Your Notifications": "Dine varsler",
         "No notifications yet.": "Ingen varsler ennå.",
-        "Error loading notifications. Please try again.": "Feil ved lasting av varsler. Vennligst prøv igjen.",
         "Liked": "Likte",
         "Loved": "Elsket",
         "Laughed at": "Lo av",
@@ -852,7 +840,8 @@
         "tagged you in a comment": "tagget deg i en kommentar",
         "sent you a friend request": "sendte deg en venneforespørsel",
         "Would you like to accept?": "Vil du godta?",
-        "Load more": "Last mer",
+        "No more notifications.": "Ingen flere varsler å laste inn.",
+        "Could not load more notifications. Tap to try again.": "Kunne ikke laste flere varsler. Trykk for å prøve igjen.",
         "Feed": "Feed",
         "Profile": "Profil",
         "Please sign in and verify your email to access notifications.": "Vennligst logg inn og bekreft e-postadressen din for å få tilgang til varsler.",
@@ -865,7 +854,6 @@
         "Notifications": "通知",
         "Your Notifications": "你的通知",
         "No notifications yet.": "暂无通知。",
-        "Error loading notifications. Please try again.": "加载通知失败。请重试。",
         "Liked": "点赞了",
         "Loved": "喜欢了",
         "Laughed at": "觉得好笑",
@@ -875,7 +863,8 @@
         "tagged you in a comment": "在评论中标记了你",
         "sent you a friend request": "向你发送了好友请求",
         "Would you like to accept?": "是否接受？",
-        "Load more": "加载更多",
+        "No more notifications.": "没有更多通知了。",
+        "Could not load more notifications. Tap to try again.": "无法加载更多通知。点按重试。",
         "Feed": "动态",
         "Profile": "个人主页",
         "Please sign in and verify your email to access notifications.": "请登录并验证你的邮箱以访问通知。",
@@ -888,7 +877,6 @@
         "Notifications": "通知",
         "Your Notifications": "你嘅通知",
         "No notifications yet.": "暫時未有通知。",
-        "Error loading notifications. Please try again.": "載入通知失敗。請再試過。",
         "Liked": "讚好咗",
         "Loved": "超鍾意咗",
         "Laughed at": "笑咗",
@@ -898,7 +886,8 @@
         "tagged you in a comment": "喺一個留言度標籤咗你",
         "sent you a friend request": "向你傳送咗朋友請求",
         "Would you like to accept?": "你想唔想接受？",
-        "Load more": "載入更多",
+        "No more notifications.": "冇更多通知可以載入。",
+        "Could not load more notifications. Tap to try again.": "載入唔到更多通知。撳一下再試。",
         "Feed": "動態",
         "Profile": "個人檔案",
         "Please sign in and verify your email to access notifications.": "請先登入並驗證你嘅電郵，以查看通知。",
@@ -956,40 +945,38 @@
               localStorage.setItem('userLanguage', userLanguage);
               updatePageLanguage(userLanguage);
             }
-            loadNotifications(user.uid);
+            startNotifications(user.uid);
           })
           .catch((error) => {
             console.error("Error loading user data:", error);
-            loadNotifications(user.uid);
+            startNotifications(user.uid);
           });
+        // No need to wait when this device already knows the language
+        if (localStorage.getItem('userLanguage')) startNotifications(user.uid);
       }
     });
 
     // Function to load notifications (reactions, comments, and tags)
-    let lastVisible = null;
-    let isLoading = false;
+    let notificationsStarted = false;
+    function startNotifications(userId) {
+      if (notificationsStarted) return;
+      notificationsStarted = true;
+      infiniteScroll({
+        list: notificationsList,
+        status: document.getElementById('notifications-status'),
+        loadBatch: (after, limit) => loadNotifications(userId, after, limit),
+        t: (key) => translations[userLanguage]?.[key] || key,
+        emptyKey: 'No notifications yet.',
+        endKey: 'No more notifications.',
+        failureKey: 'Could not load more notifications. Tap to try again.',
+      });
+    }
     
-    async function loadNotifications(userId, loadMore = false) {
-      if (isLoading) return;
-      isLoading = true;
-    
-      try {
-        let query = db.collection(`users/${userId}/notifications`)
-          .orderBy('timestamp', 'desc')
-          .limit(5);
-    
-        if (lastVisible && loadMore) {
-          query = query.startAfter(lastVisible);
-        }
-    
-        const notificationsSnapshot = await query.get();
-    
-        if (notificationsSnapshot.empty) {
-          if (!loadMore) {
-            notificationsList.innerHTML = `<p data-i18n="No notifications yet.">${translations[userLanguage]["No notifications yet."]}</p>`;
-          }
-          return;
-        }
+    // Adds the next notifications to the list and returns their documents
+    async function loadNotifications(userId, after, limit) {
+        let query = db.collection(`users/${userId}/notifications`).orderBy('timestamp', 'desc');
+        if (after) query = query.startAfter(after);
+        const notificationsSnapshot = await query.limit(limit).get();
     
         // Process notifications
         const notifications = [];
@@ -1016,7 +1003,10 @@
           } else if (notification.postId) {
             // Fallback: Fetch post content from Firestore
             // A post we can no longer read must not break the whole list
-            const postDoc = await db.collection('posts').doc(notification.postId).get().catch(() => null);
+            const postDoc = await db.collection('posts').doc(notification.postId).get().catch((error) => {
+              if (isConnectionError(error)) throw error;
+              return null;
+            });
             notification.postContent = postDoc && postDoc.exists ? postDoc.data().content : "[Post deleted]";
           } else {
             notification.postContent = "[Post deleted]";
@@ -1024,7 +1014,7 @@
         }));
     
         // Render notifications
-        const newNotificationsHTML = notifications.map(notification => {
+        const renderNotification = (notification) => {
           if (notification.type === 'reaction') {
             return `
               <div class="notification" data-post-id="${escapeHtml(notification.postId)}" data-notification-type="${escapeHtml(notification.type)}">
@@ -1124,66 +1114,47 @@
               </div>
             `;
           }
-        }).join('');
+          return '';
+        };
         
-        // Add the HTML to the DOM
-        if (loadMore) {
-          notificationsList.innerHTML += newNotificationsHTML;
-        } else {
-          notificationsList.innerHTML = newNotificationsHTML;
+        for (const notification of notifications) {
+          try {
+            notificationsList.insertAdjacentHTML('beforeend', renderNotification(notification));
+          } catch (error) {
+            // One broken notification must not stop the rest of the list
+            console.error(`Could not show notification ${notification.id}:`, error);
+          }
         }
-        
-        // Add click event listeners to all notifications
-        document.querySelectorAll('.notification').forEach((notificationElement) => {
-          notificationElement.addEventListener('click', async () => {
-            const postId = notificationElement.getAttribute('data-post-id');
-            const notificationType = notificationElement.getAttribute('data-notification-type');
-        
-            // Special handling for friend requests
-            if (notificationType === 'friend_request') {
-              window.location.href = 'profile.html';
-              return;
-            }
-        
-            // For all other notification types (reaction, comment, tag, comment_tag)
-            if (postId) {
-              // Slide in the detail page
-              document.getElementById('detail-page').classList.add('active');
-        
-              // Render the post in the detail page
-              await renderPostInDetailPage(postId);
-            } else {
-              alert('No Post ID associated with this notification.');
-            }
-          });
-        });
-        
-        // Add event listener for the back button
-        document.getElementById('back-button').addEventListener('click', () => {
-          document.getElementById('detail-page').classList.remove('active');
-          // Clear the detail page content when closing
-          document.getElementById('detail-post-container').innerHTML = '';
-        });
-    
-        // Show or hide the "Load more" button
-        const loadMoreButton = document.getElementById('load-more');
-        lastVisible = notificationsSnapshot.docs[notificationsSnapshot.docs.length - 1];
-        loadMoreButton.style.display = notifications.length >= 5 ? 'block' : 'none';
-    
-      } catch (error) {
-        console.error("Error loading notifications:", error);
-        notificationsList.innerHTML = `<p data-i18n="Error loading notifications. Please try again.">${translations[userLanguage]["Error loading notifications. Please try again."]}</p>`;
-      } finally {
-        isLoading = false;
-      }
+        return notificationsSnapshot.docs;
     }
 
-    document.getElementById('load-more').addEventListener('click', () => {
-      auth.onAuthStateChanged((user) => {
-        if (user) {
-          loadNotifications(user.uid, true);
-        }
-      });
+    // Open the post of the notification that was tapped
+    notificationsList.addEventListener('click', async (e) => {
+      const notificationElement = e.target.closest('.notification');
+      if (!notificationElement) return;
+      const postId = notificationElement.getAttribute('data-post-id');
+      const notificationType = notificationElement.getAttribute('data-notification-type');
+
+      // Special handling for friend requests
+      if (notificationType === 'friend_request') {
+        window.location.href = 'profile.html';
+        return;
+      }
+
+      // For all other notification types (reaction, comment, tag, comment_tag)
+      if (postId) {
+        // Slide in the detail page
+        document.getElementById('detail-page').classList.add('active');
+        await renderPostInDetailPage(postId);
+      } else {
+        alert('No Post ID associated with this notification.');
+      }
+    });
+
+    document.getElementById('back-button').addEventListener('click', () => {
+      document.getElementById('detail-page').classList.remove('active');
+      // Clear the detail page content when closing
+      document.getElementById('detail-post-container').innerHTML = '';
     });
 
     function getColorFromName(name) {

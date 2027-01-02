@@ -5,6 +5,8 @@
 // then wait for ever. Pages that use openFirestore() get, for every .get():
 //   - long polling, which asks again each time instead of keeping a stream open
 //   - a time limit, then a new connection and another try
+const isConnectionError = (error) => error.code === 'timeout' || error.code === 'unavailable';
+
 function openFirestore() {
   const db = firebase.firestore();
   db.settings({ experimentalForceLongPolling: true, merge: true });
@@ -47,8 +49,7 @@ function openFirestore() {
         }
         return result;
       } catch (error) {
-        const lostConnection = error.code === 'timeout' || error.code === 'unavailable';
-        if (!lostConnection || attempt === PATIENCE_MS.length - 1) throw error;
+        if (!isConnectionError(error) || attempt === PATIENCE_MS.length - 1) throw error;
         // Several reads can fail together: only the first one reconnects
         if (startedAt >= connectedSince) await reconnect();
         await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
