@@ -751,6 +751,7 @@
 
 <script src="safe.js"></script>
 <script src="friends.js"></script>
+<script src="firestore.js"></script>
 </head>
 <body>
       <!-- Top Navigation Bar (optional, for consistency with home page) -->
@@ -979,7 +980,7 @@
         firebase.initializeApp(firebaseConfig);
         const auth = firebase.auth();
         const storage = firebase.storage();
-        const db = firebase.firestore();
+        const db = openFirestore();
 
         // index.html keeps spare copies of the login so it survives app restarts.
         // They must be erased on logout, or the next page load signs you back in.
@@ -1755,24 +1756,11 @@
             
                 lastVisibleOwnPost = snapshot.docs[snapshot.docs.length - 1];
             
-                // Extract post IDs to fetch full documents from the main 'posts' collection
-                for (const doc of snapshot.docs) {
-                  const ownPostRefData = doc.data();
-                  // Grab the post ID (either from the document fields or the document ID itself)
-                  const actualPostId = ownPostRefData.postId || doc.id; 
-                
-                  try {
-                    // Fetch the actual post data
-                    const fullPostDoc = await db.collection('posts').doc(actualPostId).get();
-                    
-                    if (fullPostDoc.exists) {
-                      const postData = fullPostDoc.data();
-                      postData.id = fullPostDoc.id; // Attach the ID for rendering
-                      await renderOwnPostCard(postData);
-                    }
-                  } catch (error) {
-                    console.error("Error fetching full post document:", error);
-                  }
+                // Fetch them all at once, and show each as soon as those before it are ready
+                const ownPosts = snapshot.docs.map((doc) => fetchOwnPost(doc.data().postId || doc.id));
+                for (const ownPost of ownPosts) {
+                  const post = await ownPost;
+                  if (post) renderOwnPostCard(post);
                 }
             
                 // Check if there might be more posts to load
@@ -1791,21 +1779,35 @@
               }
             }
             
-            async function renderOwnPostCard(post) {
+            // A post with its author's picture and comment count, or null
+            async function fetchOwnPost(postId) {
+              try {
+                const doc = await db.collection('posts').doc(postId).get();
+                if (!doc.exists) return null;
+                const post = { ...doc.data(), id: doc.id };
+                const [picture, commentCount] = await Promise.all([
+                  getCommentAuthorPicture(post.authorId, post.authorName),
+                  db.collection('posts').doc(doc.id).collection('comments').get()
+                    .then((comments) => comments.size)
+                    .catch((error) => {
+                      console.error("Error fetching comment count:", error);
+                      return post.commentCount || 0;
+                    }),
+                ]);
+                return { ...post, picture, commentCount };
+              } catch (error) {
+                console.error("Error fetching own post:", error);
+                return null;
+              }
+            }
+            
+            function renderOwnPostCard(post) {
               const feedEl = document.getElementById('user-own-posts-feed');
               if (!/^[\w-]+$/.test(post.id)) return; // used inside onclick below
               if (document.querySelector(`.post[data-post-id="${post.id}"]`)) return;
             
-              const profilePictureHTML = await getCommentAuthorPicture(post.authorId, post.authorName);
-              
-              // --- 1. Fetch Comment Count ---
-              let actualCommentCount = post.commentCount || 0; 
-              try {
-                  const commentsSnapshot = await db.collection('posts').doc(post.id).collection('comments').get();
-                  actualCommentCount = commentsSnapshot.size;
-              } catch (error) {
-                  console.error("Error fetching comment count:", error);
-              }
+              const profilePictureHTML = post.picture;
+              const actualCommentCount = post.commentCount;
             
               // --- 2. Fetch Reaction Counts for 3 Types ---
               // Defaulting to 0 if the reactions map or specific reaction doesn't exist yet

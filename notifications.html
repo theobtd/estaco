@@ -636,6 +636,7 @@
   </style>
 <script src="safe.js"></script>
 <script src="friends.js"></script>
+<script src="firestore.js"></script>
 <script src="tagging.js"></script>
 </head>
 <body>
@@ -745,7 +746,7 @@
 
     firebase.initializeApp(firebaseConfig);
     const auth = firebase.auth();
-    const db = firebase.firestore();
+    const db = openFirestore();
 
     let userLanguage = "English";
 
@@ -1009,7 +1010,7 @@
         }
     
         // Use the stored postCaption from the notification, or fetch from Firestore if missing
-        for (const notification of notifications) {
+        await Promise.all(notifications.map(async (notification) => {
           if (notification.postCaption) {
             notification.postContent = notification.postCaption;
           } else if (notification.postId) {
@@ -1020,7 +1021,7 @@
           } else {
             notification.postContent = "[Post deleted]";
           }
-        }
+        }));
     
         // Render notifications
         const newNotificationsHTML = notifications.map(notification => {
