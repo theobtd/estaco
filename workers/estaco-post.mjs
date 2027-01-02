@@ -192,10 +192,23 @@ async function handle(request, env, user) {
   if (tagged.length) {
     try {
       const admin = firestore(await adminToken(env));
-      await admin.commit(tagged.map((uid) => set(`users/${uid}/notifications/tag_${postId}`, {
-        type: text('tag'), taggerId: text(me), taggerName: text(myName), postId: text(postId),
-        timestamp: time(), message: text(`${myName} tagged you.`),
-      })));
+      const notices = [];
+      for (const uid of tagged) {
+        notices.push(set(`users/${uid}/notifications/tag_${postId}`, {
+          type: text('tag'), taggerId: text(me), taggerName: text(myName), postId: text(postId),
+          timestamp: time(), message: text(`${myName} tagged you.`),
+        }));
+        // The red badge. Skipped if the profile is gone, or nobody would be notified
+        if (await admin.get(`users/${uid}`)) {
+          notices.push({
+            update: { name: `${ROOT}/users/${uid}`, fields: {} },
+            updateMask: { fieldPaths: [] },
+            updateTransforms: [{ fieldPath: 'NotificationsCounter', increment: { integerValue: '1' } }],
+            currentDocument: { exists: true },
+          });
+        }
+      }
+      await admin.commit(notices);
     } catch (error) {
       // The post is already published: do not tell the app it failed
       log('tag-notification-failed', { uid: me, postId, message: error.message });
