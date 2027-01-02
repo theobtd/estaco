@@ -1133,9 +1133,7 @@
         document.getElementById('loading-overlay').style.display = 'none';
 
         // Log the page load activity once
-        await logFeedLoadActivity(user.uid);
-        
-        loadPosts();
+        logFeedLoadActivity(user.uid);
     
         // Read the NotificationsCounter from Firestore
         const userDoc = await db.collection('users').doc(user.uid).get();
@@ -2065,164 +2063,138 @@
     });
 
 
-    let lastVisiblePost = null; // Replaced feedNextPageToken
+    // ---------- Feed loading ----------
+    // Posts load in small batches whenever less than one screen is left below.
+    // That is checked again on every scroll and after every batch, so a missed
+    // event or a failed request can never leave the feed stuck.
     const postLimit = 3;
-    let isFirstLoad = true;
-    let hasMorePosts = true; // Added flag to track end of feed
+    const LOAD_TIMEOUT_MS = 15000;
+    let lastVisiblePost = null; // last feed entry already shown
+    let hasMorePosts = true;
+    let feedVersion = 0;        // goes up when the feed is reset
+    let feedFailures = 0;       // in a row
+    let feedRetryTimer = null;
 
-    // Keep track of the observer globally
-    let feedObserver = null;
-    
-    function setupIntersectionObserver() {
-      // If there are no more posts, stop observing
-      if (!hasMorePosts) {
-        if (feedObserver) feedObserver.disconnect();
-        return;
-      }
-    
-      // 1. Initialize the observer ONLY ONCE
-      if (!feedObserver) {
-        const options = {
-          root: null, 
-          rootMargin: '200px',
-          threshold: 0.1 
-        };
-    
-        feedObserver = new IntersectionObserver((entries) => {
-          entries.forEach(entry => {
-            if (entry.isIntersecting && !isLoading) {
-              loadPosts(); 
-            }
-          });
-        }, options);
-      }
-    
-      // 2. Disconnect from any previously observed elements
-      feedObserver.disconnect();
-    
-      // 3. Find the new last post in the feed and observe it
-      const posts = document.querySelectorAll('.post');
-      if (posts.length > 0) {
-        const lastPost = posts[posts.length - 1];
-        feedObserver.observe(lastPost);
-      }
+    function needsMorePosts() {
+      return hasMorePosts && feed.getBoundingClientRect().bottom < window.innerHeight * 2;
     }
-    
+
     async function loadPosts() {
-      if (isLoading || !hasMorePosts) return;
+      if (isLoading || feedRetryTimer || !auth.currentUser) return;
       isLoading = true;
-      
-      const user = auth.currentUser;
-      if (!user) {
-        isLoading = false;
-        return;
-      }
-    
+      const version = feedVersion;
       try {
-        const feedRef = db.collection(`users/${user.uid}/feed`);
-        let query = feedRef.orderBy('postTimestamp', 'desc');
+        while (needsMorePosts() && version === feedVersion) {
+          const batch = await withTimeout(fetchFeedBatch(auth.currentUser.uid, lastVisiblePost));
+          if (version !== feedVersion) break; // reset in the meantime
 
-        if (lastVisiblePost) {
-          // Use the document snapshot directly for safer pagination
-          query = query.startAfter(lastVisiblePost);
+          renderPosts(batch.posts);
+          // Only move on once the batch is on the page
+          if (batch.last) lastVisiblePost = batch.last;
+          else showEndOfFeed();
+
+          if (feedFailures >= 3) errorMessage.textContent = '';
+          feedFailures = 0;
         }
-
-        query = query.limit(postLimit);
-        const feedSnapshot = await query.get();
-
-        if (feedSnapshot.empty) {
-          hasMorePosts = false;
-          const feedEl = document.getElementById('feed');
-          if (!feedEl.querySelector('.post')) {
-            feedEl.innerHTML = `<p data-i18n="No posts yet. Create one!">${translations[userLanguage]["No posts yet. Create one!"]}</p>`;
-          } else {
-            if (!document.getElementById('no-more-posts')) {
-              feedEl.insertAdjacentHTML('beforeend', `<p id="no-more-posts" data-i18n="No more posts to load.">${translations[userLanguage]["No more posts to load."]}</p>`);
-            }
-          }
-          isLoading = false;
-          return;
-        }
-
-        // Update the pagination cursor
-        lastVisiblePost = feedSnapshot.docs[feedSnapshot.docs.length - 1];
-
-        // Extract Post IDs and Feed-specific data (CommentsCounter)
-        const postIds = [];
-        const feedDataMap = {};
-        
-        feedSnapshot.docs.forEach(doc => {
-           const data = doc.data();
-           postIds.push(data.postId);
-           feedDataMap[data.postId] = {
-               postTimestamp: data.postTimestamp,
-               CommentsCounter: data.CommentsCounter || 0
-           };
-        });
-
-        // Fetch each post on its own: one that we are no longer allowed to read
-        // (e.g. after an unfriend or block) is skipped without breaking the others
-        const postDocs = await Promise.all(postIds.map((postId) =>
-            db.collection('posts').doc(postId).get().catch((error) => {
-                if (error.code === 'permission-denied') return null;
-                throw error;
-            })
-        ));
-
-        const postsData = [];
-        postDocs.forEach((doc) => {
-            if (!doc || !doc.exists) return;
-            const post = doc.data();
-            post.id = doc.id;
-            
-            // Map the counter and timestamp from the feed index document to the post
-            const feedInfo = feedDataMap[post.id];
-            if (feedInfo) {
-                post.postTimestamp = feedInfo.postTimestamp;
-                post.CommentsCounter = feedInfo.CommentsCounter;
-            }
-            postsData.push(post);
-        });
-
-        // Nothing readable in this batch: move on to the next one
-        if (postsData.length === 0) {
-          isLoading = false;
-          return loadPosts();
-        }
-
-        // Sort postsData to match the chronological feed order
-        postsData.sort((a, b) => b.postTimestamp - a.postTimestamp);
-    
-        // 1. Render new posts first
-        await renderPosts(postsData);
-    
-        // 2. Now that the DOM is updated, set up the observer
-        setupIntersectionObserver();
-    
-        isLoading = false;
-        isFirstLoad = false;
       } catch (error) {
         console.error("Error loading feed:", error);
-        errorMessage.textContent = "Error loading feed. Please try again.";
+        feedFailures++;
+        if (feedFailures === 3) errorMessage.textContent = "Error loading feed. Please try again.";
+        // Try again by itself: after 1s, 2s, 4s... up to 30s
+        feedRetryTimer = setTimeout(() => {
+          feedRetryTimer = null;
+          loadPosts();
+        }, Math.min(1000 * 2 ** (feedFailures - 1), 30000));
+      } finally {
         isLoading = false;
+      }
+      if (version !== feedVersion) loadPosts();
+    }
+
+    function withTimeout(promise) {
+      let timer;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Feed request timed out')), LOAD_TIMEOUT_MS);
+      });
+      return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+    }
+
+    // Reads the next entries of my feed, then the posts themselves
+    async function fetchFeedBatch(uid, after) {
+      let query = db.collection(`users/${uid}/feed`).orderBy('postTimestamp', 'desc');
+      if (after) query = query.startAfter(after);
+      const entries = await query.limit(postLimit).get();
+
+      if (entries.empty) {
+        // Offline, Firestore answers "nothing" instead of failing
+        if (entries.metadata.fromCache) throw new Error('Offline');
+        return { posts: [], last: null };
+      }
+
+      const posts = await Promise.all(entries.docs.map(async (entry) => {
+        const { postId, postTimestamp, CommentsCounter } = entry.data();
+        // One that we are no longer allowed to read (e.g. after an unfriend or
+        // block) is skipped without breaking the others
+        const doc = await db.collection('posts').doc(postId).get().catch((error) => {
+          if (error.code === 'permission-denied') return null;
+          throw error;
+        });
+        if (!doc || !doc.exists) return null;
+        const post = { ...doc.data(), id: doc.id, postTimestamp, CommentsCounter: CommentsCounter || 0 };
+        post.profilePictureHTML = await getCommentAuthorPicture(post.authorId, post.authorName);
+        return post;
+      }));
+      return { posts: posts.filter(Boolean), last: entries.docs[entries.docs.length - 1] };
+    }
+
+    function showEndOfFeed() {
+      hasMorePosts = false;
+      if (!feed.querySelector('.post')) {
+        feed.innerHTML = `<p data-i18n="No posts yet. Create one!">${translations[userLanguage]["No posts yet. Create one!"]}</p>`;
+      } else if (!document.getElementById('no-more-posts')) {
+        feed.insertAdjacentHTML('beforeend', `<p id="no-more-posts" data-i18n="No more posts to load.">${translations[userLanguage]["No more posts to load."]}</p>`);
       }
     }
 
-    async function forceReloadFeed() {
-        isFirstLoad = true;
-        lastVisiblePost = null; 
-        hasMorePosts = true;
-        feed.innerHTML = '';
-        await loadPosts();
+    function forceReloadFeed() {
+      feedVersion++;
+      lastVisiblePost = null;
+      hasMorePosts = true;
+      feed.innerHTML = '';
+      retryFeedNow();
     }
-    
+
+    function retryFeedNow() {
+      clearTimeout(feedRetryTimer);
+      feedRetryTimer = null;
+      loadPosts();
+    }
+
+    // "capture" also catches scrolling inside an element, not only of the page
+    document.addEventListener('scroll', loadPosts, { capture: true, passive: true });
+    window.addEventListener('resize', loadPosts);
+    window.addEventListener('online', retryFeedNow);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) retryFeedNow(); // back from another app
+    });
+
     // Function to render posts
-    async function renderPosts(postsData) {
+    function renderPosts(postsData) {
       for (const post of postsData) {
-        if (document.querySelector(`.post[data-post-id="${post.id}"]`)) continue;
+        try {
+          renderPost(post);
+        } catch (error) {
+          // One broken post must not stop the rest of the feed
+          console.error(`Could not show post ${post.id}:`, error);
+        }
+      }
+      updatePageLanguage(userLanguage);
+    }
+
+    function renderPost(post) {
+        if (document.querySelector(`.post[data-post-id="${post.id}"]`)) return; // already shown
     
-        // Await the profile picture for the post author
-        const profilePictureHTML = await getCommentAuthorPicture(post.authorId, post.authorName);
+        const profilePictureHTML = post.profilePictureHTML;
     
         // Process post content for @username tags
         let processedContent = sanitizeHtml(post.content);
@@ -2236,9 +2208,9 @@
         const reactions = post.reactions || {};
         let likeCount = 0, loveCount = 0, laughCount = 0;
         Object.values(reactions).forEach(reaction => {
-          if (reaction.type === 'like') likeCount++;
-          if (reaction.type === 'love') loveCount++;
-          if (reaction.type === 'laugh') laughCount++;
+          if (reaction?.type === 'like') likeCount++;
+          if (reaction?.type === 'love') loveCount++;
+          if (reaction?.type === 'laugh') laughCount++;
         });
     
         const isAuthor = auth.currentUser && auth.currentUser.uid === post.authorId;
@@ -2264,7 +2236,6 @@
             `;
         }
 
-        console.log(`[Frontend - Post ${post.id}] Received CommentsVisible flag as:`, post.CommentsVisible);
     
         // Button and counter are now ALWAYS visible. Defaults to 0.
         const seeCommentsButtonHTML = `
@@ -2278,7 +2249,6 @@
           </div>
         `;
 
-        console.log(`[Frontend - Post ${post.id}] Generated Button HTML:`, seeCommentsButtonHTML);
     
         let postHTML = `
         <div class="post" data-post-id="${escapeHtml(post.id)}" data-author-id="${escapeHtml(post.authorId)}">
@@ -2328,18 +2298,9 @@
         </div>
       `;
     
-        // In your renderPosts function, check if the post is already rendered
-        if (document.querySelector(`.post[data-post-id="${post.id}"]`)) {
-          continue; // Skip if already rendered
-        }
         feed.insertAdjacentHTML('beforeend', postHTML);
-        updatePageLanguage(userLanguage);
-      }
     }
     
-    // Call loadPosts initially to load the first batch
-    loadPosts();
-
     function getInitialsFallback(name) {
       const firstLetter = name.charAt(0).toUpperCase();
       const pastelColors = ['#FFD1DC', '#FFE4B5', '#B5EAD7', '#C7CEEA', '#E2F0CB', '#FFB7B2'];
@@ -3074,11 +3035,6 @@
       return friend ? friend.uid : null;
     }
     
-    // Function to check if the user has scrolled to the bottom
-    function isAtBottom() {
-        return (window.innerHeight + window.scrollY) >= document.body.offsetHeight - 200;
-    }
-
     function extractTaggedUserUids(content) {
       const tempDiv = document.createElement('div');
       tempDiv.innerHTML = sanitizeHtml(content);
@@ -3175,10 +3131,7 @@
           postElement.remove();
         }
         
-        // Reset and reload
-        isFirstLoad = true;
-        lastVisiblePost = null;
-        await loadPosts();
+        loadPosts(); // fill the gap if needed
     
         alert('Post deleted successfully!');
       } catch (error) {
@@ -3761,9 +3714,6 @@
         updatePageLanguage(userLanguage); // Update the button text with the correct translation
       }
     });
-
-    // Load posts when page loads
-    window.onload = loadPosts;
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
