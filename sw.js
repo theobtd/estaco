@@ -1,4 +1,4 @@
-const CACHE_NAME = 'estaco-v21'; // Increment version on every update
+const CACHE_NAME = 'estaco-v22'; // Increment version on every update
 const urlsToCache = [
   '/',
   '/index.html',
@@ -8,6 +8,7 @@ const urlsToCache = [
   '/friends.js',
   '/tagging.js',
   '/firestore.js',
+  '/infinite-scroll.js',
   'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap',
   'https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.12/cropper.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.12/cropper.min.js',
